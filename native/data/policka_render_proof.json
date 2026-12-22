@@ -1,0 +1,17 @@
+{
+  "html_sha256": "0484f0a98a2239f08cfbb4975ae360958ee75aa760867f89504466e02bff1849",
+  "meshes": 163,
+  "vertexCount": 2852913,
+  "renderedTriangles": 4045975,
+  "instanceGroups": 1130,
+  "bytes": 157359068,
+  "native_instance_groups": 831,
+  "native_instances": 143607,
+  "visual_glb_sha256": "7bede260885ba7ba485a27162e3115cf0d453b5b4bd8516bdd204e05455f0dff",
+  "instance_data_sha256": "95359c36801867ba7a8c2f961e70d522595af4f6e61bb7b8b1e22aee843f5379",
+  "collision_glb_sha256": "63c9e52b78f22d3fead5cdc8713c6541091ba70fab95f4f794ec66740fb2fd0c",
+  "navigation_sha256": "0bede280f33c7f4f9980edf785bf7623fb07160c51c4fed90141601ae531b602",
+  "map_visual_patch_sha256": "1b29176b96cbe7c6e4133cfa994b7a1482a25956166accbe095b53b7ac4aa2d4",
+  "optimized_ground_shader_sha256": "2c675768dd6de2f6320b5b9dbb62ff3a3c9543f1baf5f2d94fa3f95a3c369c38",
+  "optimized_canopy_shader_sha256": "4fd8175b3da4988cc25dce6f1a08ec1a4579b41cd7b699592b7646f5a218f9e5"
+}

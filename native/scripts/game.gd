@@ -1,0 +1,1684 @@
+class_name CityGame
+extends Node3D
+
+const PORT = 27832
+const Battle = preload("res://scripts/domination/battle.gd")
+var domination:Battle
+var next_bot_id := -1
+const OperatorAssets = preload("res://operators/operator.gd")
+const Ballistics = preload("res://weapons/ballistics.gd")
+const WeaponHandling = preload("res://weapons/handling.gd")
+var config: Dictionary
+var equipment: Dictionary
+var rules: CityRules
+var arena: CityArena
+var hud
+var players: Dictionary = {}
+var remote_commands: Dictionary = {}
+const BotBrain = preload("res://scripts/bot_brain.gd")
+var bot_difficulty := 1
+var observing := false
+var watched_id := 0
+var bot_brains: Dictionary[int,BotBrain] = {}
+var bot_routes: Dictionary = {}
+var remote_round: Dictionary = {}
+var pickup_nodes: Array = []
+var grenades: Array = []
+var clouds: Array = []
+var bomb_node: Node3D
+var preview_camera: Camera3D
+var active := false
+var loading := false
+var networked := false
+var is_host := true
+var skip_preview := false
+var assets:=preload("res://scripts/map_assets.gd").new()
+var cached_arenas:Dictionary[String,CityArena]={}
+var prepared_draws:Dictionary={}
+var prefetched_equipment:=false
+var selection_revision:=0
+var cache_limit:=3
+var log_times:=OS.get_environment("CITYSTRIKE_TIMINGS")=="1"
+var now := 0.0
+var local_id := 1
+var look_yaw := 0.0
+var look_pitch := 0.0
+var pending_slot := ""
+var snapshot_clock := 0.0
+var bot_count := 3
+var bomb_carrier := 0
+var bomb_dropped := false
+var bomb_site := -1
+var bomb_pos := Vector3.ZERO
+var kit_nodes: Array[Node3D] = []
+var operation_site := -1
+var drop_owner := 0
+var pickup_after := 0.0
+var last_safe_bomb_pos := Vector3.ZERO
+var blocked_triggers := {}
+var bomb_feedback = preload("res://scripts/bomb_feedback.gd").new()
+var objective_operator := 0
+var objective_progress := 0.0
+var loss_streak: Dictionary = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
+var pending_peers: Array[int] = []
+var audio_shot: AudioStream
+var audio_explosion: AudioStream
+var user_team := CityRules.DEFENDERS
+var game_mode := "bomb"
+var hostages: Array = []
+var rescue_marker: Node3D
+var rescue_point := Vector3.ZERO
+var bind_ip := "*"
+var selected_operator := 0
+var settings = preload("res://scripts/settings.gd").new()
+var voice = preload("res://scripts/voice_chat.gd").new()
+var footsteps: Array[AudioStream] = []
+var step_distance: Dictionary = {}
+
+
+func _ready() -> void:
+    get_tree().auto_accept_quit=false
+    config = JSON.parse_string(FileAccess.get_file_as_string("res://data/match.json"))
+    equipment = JSON.parse_string(FileAccess.get_file_as_string("res://data/equipment.json"))
+    rules = CityRules.new(config)
+    audio_shot = load("res://assets/shot.wav")
+    audio_explosion = load("res://assets/explosion.wav")
+    setup_input()
+    settings.apply_video(self)
+    settings.apply_audio()
+    voice.name = "VoiceChat"
+    voice.game = self
+    add_child(voice)
+    for i in 3:footsteps.append(load("res://assets/step_%d.wav" % i))
+    hud = load("res://scripts/hud.gd").new()
+    add_child(hud)
+    hud.configure(self)
+    multiplayer.peer_connected.connect(on_peer_connected)
+    multiplayer.peer_disconnected.connect(on_peer_disconnected)
+    multiplayer.connected_to_server.connect(func(): hud.notice("Připojeno, načítám mapu…"))
+    multiplayer.connection_failed.connect(func(): leave_session("Nelze se připojit k serveru"))
+    multiplayer.server_disconnected.connect(func(): leave_session("Server ukončil spojení"))
+    var memory:=OS.get_memory_info()
+    if int(memory.get("physical",0))>0 and int(memory.physical)<12*1024*1024*1024:cache_limit=1
+    if not skip_preview:
+        menu_ready.call_deferred()
+
+func menu_ready()->void:
+    # The home screen is full-screen artwork. No city sits behind that image.
+    # An explicit map argument still requests the legacy 3D preview.
+    if "--"+hud.selected_map() in OS.get_cmdline_user_args():
+        await start_preview()
+        return
+    if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+    if log_times:print("CITYTIME menu ",Time.get_ticks_msec())
+    if loading or active or hud.quitting:return
+    # Compile the common draw variants offscreen while the player is choosing
+    # settings, rather than in the first city's expensive material pass.
+    prefetch_equipment()
+    await get_tree().process_frame
+    if loading or active or hud.quitting:return
+    WeaponHandling.prepare_effects()
+    CityModels.prepare_grenades()
+    warm_shot_materials()
+
+func prefetch_equipment()->void:
+    if prefetched_equipment or DisplayServer.get_name()=="headless":return
+    prefetched_equipment=true
+    assets.common(OperatorAssets.ROSTER,CityModels.ANIMATED)
+
+func prefetch_selection()->void:
+    if skip_preview or loading or active or DisplayServer.get_name()=="headless":return
+    selection_revision+=1
+    var revision:=selection_revision
+    await get_tree().create_timer(.18).timeout
+    if revision!=selection_revision or active or loading or hud.quitting or not hud.setup_view.is_visible_in_tree():return
+    var id:String=hud.selected_map()
+    if (arena and arena.map_id==id) or cached_arenas.has(id):assets.select("")
+    else:assets.select(id)
+
+func _process(_delta:float)->void:
+    assets.poll()
+
+func _exit_tree()->void:
+    if not skip_preview:get_viewport().disable_3d=false
+    assets.close()
+    free_inactive()
+
+func free_inactive()->void:
+    for old in cached_arenas.values():old.free()
+    cached_arenas.clear()
+
+func park_arena()->void:
+    if not is_instance_valid(arena):return
+    remove_child(arena)
+    # Match actors, flags and effects belong to CityGame, outside CityArena.
+    # Only the immutable world, its physics and navigation are kept.
+    if arena.sites.size()!=2 or cache_limit==0:
+        arena.free()
+    else:
+        if cached_arenas.size()>=cache_limit:
+            var oldest:String=cached_arenas.keys()[0]
+            cached_arenas[oldest].free()
+            cached_arenas.erase(oldest)
+        cached_arenas[arena.map_id]=arena
+    arena=null
+
+func _notification(what:int) -> void:
+    if what==NOTIFICATION_OS_MEMORY_WARNING:
+        cache_limit=0
+        free_inactive()
+    if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(hud):hud.quit_game()
+
+func setup_input() -> void:
+    settings.apply_bindings()
+
+func start_preview() -> void:
+    if await load_arena(hud.selected_map()):
+        show_preview()
+        hud.notice(arena.map_title.get_slice(" · ",0)+" je připravena")
+
+func show_preview() -> void:
+    get_viewport().disable_3d=false
+    if not is_instance_valid(preview_camera):
+        preview_camera = Camera3D.new()
+        add_child(preview_camera)
+    preview_camera.position = arena.preview_point
+    preview_camera.look_at(arena.preview_target)
+    preview_camera.far = 900
+    preview_camera.current = true
+
+func load_arena(id: String) -> bool:
+    if loading:
+        return false
+    if is_instance_valid(arena) and arena.map_id == id and arena.sites.size()==2:
+        return true
+    var started:=Time.get_ticks_msec()
+    selection_revision+=1
+    loading=true
+    hud.set_loading(true)
+    var restored:CityArena=cached_arenas.get(id)
+    cached_arenas.erase(id)
+    # The full-screen menu covers the previous map. Detach it now so that
+    # its shadows, SSAO and reflections don't compete with the next upload.
+    park_arena()
+    if DisplayServer.get_name()!="headless":
+        prefetch_equipment()
+        assets.select("" if restored else id)
+    await get_tree().process_frame
+    while assets.waiting():await get_tree().process_frame
+    if not assets.valid():
+        if restored:cached_arenas[id]=restored
+        assets.consumed()
+        loading=false
+        hud.set_loading(false)
+        return false
+    CityModels.prepare_arsenal()
+    for variant in OperatorAssets.ROSTER:OperatorAssets.scene_for(variant)
+    WeaponHandling.prepare_sounds()
+    CityModels.prepare_grenades()
+    var prepared:=Time.get_ticks_msec()
+    arena=restored if restored else CityArena.new()
+    arena.name="Arena"
+    add_child(arena)
+    arena.site_radius=float(config.site_radius)
+    if restored:
+        arena.site_visual(-1)
+        if is_instance_valid(arena.pond_reflection):
+            arena.pond_reflection.resume()
+    else:
+        arena.build(id)
+    assets.consumed()
+    arena.apply_video(settings.values)
+    var built:=Time.get_ticks_msec()
+    warm_shot_materials()
+    if not restored:prepare_reflected_models()
+    # Restored collision bodies still have to re-enter the physics world.
+    await get_tree().physics_frame
+    await get_tree().physics_frame
+    var physics:=Time.get_ticks_msec()
+    var result:=restored!=null or arena.finalize()
+    loading=false
+    hud.set_loading(false)
+    if log_times:
+        print("CITYTIME ",id," cached=",restored!=null," resources=",prepared-started," build=",built-prepared," sync=",physics-built," navigation=",Time.get_ticks_msec()-physics)
+    return result
+
+func warm_shot_materials()->void:
+    var msaa:=get_viewport().msaa_3d
+    if not prepared_draws.has(msaa):
+        prepare_draws()
+        prepared_draws[msaa]=true
+
+# Compile the actual line, muzzle and brass draw variants on an isolated
+# target while the level loads. Nothing is spawned into the match.
+func prepare_draws() -> void:
+    if DisplayServer.get_name()=="headless":return
+    var scratch:=SubViewport.new()
+    scratch.name="PrepareShotMaterials"
+    scratch.size=Vector2i(64,64)
+    scratch.world_3d=World3D.new()
+    scratch.msaa_3d=get_viewport().msaa_3d
+    scratch.render_target_update_mode=SubViewport.UPDATE_ONCE
+    add_child(scratch)
+    var camera:=Camera3D.new()
+    scratch.add_child(camera)
+    camera.current=true
+    var light:=OmniLight3D.new()
+    scratch.add_child(light)
+    prepare_shot_meshes(scratch,camera.position)
+    RenderingServer.frame_post_draw.connect(scratch.queue_free,CONNECT_ONE_SHOT)
+
+# The first shot may be visible in either the main or the reflected view.
+# Both need pipelines for their own target format and sample count.
+func prepare_shot_meshes(scratch:SubViewport,eye:Vector3) -> void:
+    var index:=0
+    for mesh in [WeaponHandling.flash_mesh,WeaponHandling.trace_mesh,WeaponHandling.casings[0],WeaponHandling.casings[1]]:
+        var model:=MeshInstance3D.new()
+        model.mesh=mesh
+        model.position=eye+Vector3((index-1.5)*.045,0,-.2)
+        model.rotation.x=.45
+        if index==0:model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        scratch.add_child(model)
+        index+=1
+    for mesh in CityModels.grenade_clouds:
+        var effect:=MeshInstance3D.new()
+        effect.mesh=mesh
+        effect.position=eye+Vector3(0,0,-6)
+        scratch.add_child(effect)
+
+# Reflection uses its own non-MSAA render pass. Submit common equipment and
+# skinned vertex layouts offscreen before they can enter that view in play.
+func prepare_reflected_models() -> void:
+    if DisplayServer.get_name()=="headless" or not is_instance_valid(arena.pond_reflection):return
+    var water=arena.pond_reflection
+    if not water.is_processing():return
+    var scratch=SubViewport.new()
+    scratch.name="PrepareReflectedModels"
+    scratch.size=Vector2i(128,72)
+    scratch.world_3d=World3D.new()
+    scratch.msaa_3d=water.mirror.msaa_3d
+    scratch.render_target_update_mode=SubViewport.UPDATE_ONCE
+    add_child(scratch)
+    var camera=Camera3D.new()
+    scratch.add_child(camera)
+    camera.environment=water.camera.environment
+    camera.make_current()
+    camera.position=Vector3(0,1.0,5.0)
+    var sun=arena.light.duplicate()
+    scratch.add_child(sun)
+    for slot in 2:
+        var suit=OperatorAssets.scene_for(OperatorAssets.ROSTER[2*slot]).instantiate()
+        scratch.add_child(suit)
+        suit.position=Vector3(-1+2*slot,0,0)
+    for id in CityModels.ANIMATED:
+        var model=CityModels.weapon_scene(id).instantiate()
+        scratch.add_child(model)
+        model.position=Vector3(0,1,1)
+    prepare_shot_meshes(scratch,camera.position)
+    RenderingServer.frame_post_draw.connect(scratch.queue_free,CONNECT_ONE_SHOT)
+
+
+static func supports_mode(id:String, mode:String) -> bool:
+    match id:
+        "litomysl", "kvetnice": return mode in ["bomb","domination"]
+        "policka": return mode in ["bomb","domination","hostage"]
+        "training": return mode in ["bomb","hostage"]
+        _: return false
+
+func start_local(map_name: String, team_size: int, selected_team: int = CityRules.DEFENDERS, mode: String = "bomb", spectator:bool = false) -> bool:
+    if loading or active or not supports_mode(map_name,mode): return false
+    networked = false
+    is_host = true
+    local_id = 1
+    observing = spectator
+    user_team = selected_team
+    game_mode = mode if mode in ["domination","hostage"] else "bomb"
+    bot_count = clampi(team_size, 1, CityRules.MAX_TEAM)
+    if not await load_arena(map_name):
+        hud.notice("Mapa se nepodařila načíst")
+        return false
+    if not begin_session(): return false
+    if not observing: add_actor(1, user_team, settings.values.player_name, false, true)
+    add_bots(bot_count)
+    hud.notice("Trénink proti botům")
+    return true
+
+func host_session(map_name: String, team_size: int, selected_team: int = CityRules.DEFENDERS, mode: String = "bomb") -> void:
+    if loading or active or not supports_mode(map_name,mode): return
+    var peer := ENetMultiplayerPeer.new()
+    peer.set_bind_ip(bind_ip)
+    var error := peer.create_server(PORT, 2 * CityRules.MAX_TEAM - 1)
+    if error != OK:
+        hud.notice("Server nelze spustit: " + error_string(error))
+        return
+    multiplayer.multiplayer_peer = peer
+    networked = true
+    is_host = true
+    user_team = selected_team
+    game_mode = mode if mode in ["domination","hostage"] else "bomb"
+    local_id = multiplayer.get_unique_id()
+    if not await load_arena(map_name):
+        leave_session("Mapa není dostupná")
+        return
+    if not begin_session(): return
+    add_actor(local_id, user_team, settings.values.player_name, false, true)
+    bot_count = clampi(team_size, 1, CityRules.MAX_TEAM)
+    if team_size > 1: add_bots(bot_count)
+    for id in pending_peers:
+        client_start.rpc_id(id,arena.map_id,game_mode)
+    pending_peers.clear()
+    hud.notice("LAN server · UDP %d" % PORT)
+
+func join_session(address: String) -> void:
+    if loading or active: return
+    if address.strip_edges().is_empty():
+        hud.notice("Zadej IP adresu serveru")
+        return
+    var peer := ENetMultiplayerPeer.new()
+    var error := peer.create_client(address.strip_edges(),PORT)
+    if error != OK:
+        hud.notice("Spojení selhalo: " + error_string(error))
+        return
+    networked = true
+    is_host = false
+    multiplayer.multiplayer_peer = peer
+    hud.notice("Připojuji se na " + address)
+
+@rpc("authority", "call_remote", "reliable")
+func client_start(id: String, mode: String) -> void:
+    if is_host: return
+    if not supports_mode(id,mode):
+        leave_session("Nepodporovaná mapa nebo režim")
+        return
+    game_mode=mode
+    local_id = multiplayer.get_unique_id()
+    if not await load_arena(id):
+        leave_session("Mapa není dostupná")
+        return
+    if not begin_session(): return
+    client_ready.rpc_id(1,settings.values.player_name)
+
+@rpc("any_peer", "call_remote", "reliable")
+func client_ready(player_name:String) -> void:
+    if not is_host or not active: return
+    var id = multiplayer.get_remote_sender_id()
+    if players.has(id): return
+    var team = CityRules.DEFENDERS if count_team(CityRules.DEFENDERS) <= count_team(CityRules.ATTACKERS) else CityRules.ATTACKERS
+    if domination or count_team(team) >= bot_count:
+        team = make_room()
+        if team == 0:
+            multiplayer.multiplayer_peer.disconnect_peer(id)
+            return
+    var name_value=player_name.strip_edges().left(24)
+    var actor = add_actor(id,team,name_value if not name_value.is_empty() else "Hráč %d" % id,false,false)
+    if domination:
+        send_snapshot()
+        return
+    if rules.live():
+        actor.take_hit(2000.0,false)
+    elif rules.phase == CityRules.Phase.BRIEFING:
+        actor.played_round = rules.round_number
+        if team == CityRules.ATTACKERS and players.has(bomb_carrier) and players[bomb_carrier].bot:
+            give_bomb(actor)
+    send_snapshot()
+
+# LAN clients take over bot slots on the team with fewer humans.
+func make_room() -> int:
+    var humans := {2:0,3:0}
+    var bots := {}
+    for actor:CityActor in players.values():
+        if actor.bot: bots[actor.team] = actor
+        else: humans[actor.team] += 1
+    var team := 2 if humans[2]<=humans[3] else 3
+    if humans[team] >= Battle.Rules.MAX_TEAM: return 0
+    if bots.has(team):
+        var bot:CityActor = bots[team]
+        if domination:
+            domination.forget_orders(bot.actor_id)
+            domination.respawn_at.erase(bot.actor_id)
+        else:
+            if objective_operator == bot.actor_id: cancel_operation()
+            if bomb_carrier == bot.actor_id: drop_bomb(bot)
+            bot_brains.erase(bot.actor_id)
+            bot_routes.erase(bot.actor_id)
+            step_distance.erase(bot.actor_id)
+            blocked_triggers.erase(bot.actor_id)
+        players.erase(bot.actor_id)
+        bot.alive = false
+        bot.collision_layer = 0
+        bot.queue_free()
+    return team
+
+func on_peer_connected(id: int) -> void:
+    if not is_host or not networked: return
+    if active:
+        client_start.rpc_id(id,arena.map_id,game_mode)
+    else:
+        pending_peers.append(id)
+
+func on_peer_disconnected(id: int) -> void:
+    voice.forget_peer(id)
+    pending_peers.erase(id)
+    blocked_triggers.erase(id)
+    if players.has(id):
+        if objective_operator == id: cancel_operation()
+        if bomb_carrier == id and is_host: drop_bomb(players[id])
+        players[id].queue_free()
+        players.erase(id)
+    remote_commands.erase(id)
+    if domination and is_host and active:
+        domination.forget_orders(id)
+        domination.respawn_at.erase(id)
+        if bot_count>1: add_bots(bot_count)
+
+func begin_session() -> bool:
+    if game_mode != "domination" and not arena.prepare_round_slots(CityRules.MAX_TEAM if networked else bot_count):
+        leave_session("Mapa nemá dost průchozích míst pro nasazení týmů.")
+        return false
+    get_viewport().disable_3d=false
+    active = true
+    now = 0.0
+    rules.reset()
+    rules.mode=game_mode
+    next_bot_id = -1
+    if game_mode=="domination":
+        domination = Battle.new()
+        add_child(domination)
+        if not domination.build(self):
+            leave_session("Chyba stanovišť na mapě " + arena.map_title)
+            return false
+    for node in arena.site_models:node.visible=game_mode=="bomb"
+    if game_mode=="hostage":setup_rescue_marker()
+    remote_round = rules.snapshot(now)
+    loss_streak = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
+    hud.show_game()
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if domination else Input.MOUSE_MODE_CAPTURED
+    return true
+
+func leave_session(message: String = "") -> void:
+    active = false
+    voice.reset_session()
+    observing = false
+    watched_id = 0
+    if networked and multiplayer.multiplayer_peer:
+        multiplayer.multiplayer_peer.close()
+        multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+    networked = false
+    is_host = true
+    for actor in players.values(): actor.queue_free()
+    players.clear()
+    pending_peers.clear()
+    if domination:
+        domination.queue_free()
+        domination = null
+    remote_commands.clear()
+    bot_routes.clear()
+    step_distance.clear()
+    clear_round_objects()
+    if is_instance_valid(rescue_marker):rescue_marker.queue_free();rescue_marker=null
+    if is_instance_valid(arena):
+        for node in arena.site_models:node.visible=true
+        show_preview()
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    hud.show_menu()
+    if not skip_preview:get_viewport().disable_3d=true
+    if not message.is_empty(): hud.notice(message)
+
+func count_team(team: int) -> int:
+    var count = 0
+    for actor in players.values():
+        if actor.team == team: count += 1
+    return count
+
+func add_actor(id: int, team: int, label: String, is_bot: bool, is_local: bool) -> CityActor:
+    var actor := CityActor.new()
+    actor.name = "Actor_%d" % id
+    actor.actor_id = id
+    actor.team = team
+    actor.display_name = label
+    actor.bot = is_bot
+    actor.local_view = is_local
+    actor.equipment = equipment
+    actor.config = config
+    actor.base_fov = settings.values.fov
+    actor.credits = int(config.start_credits)
+    var spawn_list = arena.spawns[team] if domination else arena.round_slots[team]
+    var count = count_team(team)
+    # The local selection opens its roster. Subsequent teammates alternate.
+    var first_variant := clampi(selected_operator,0,1) if team == user_team else 0
+    actor.character_variant = (first_variant + count) % 2
+    players[id] = actor
+    add_child(actor)
+    var point: Vector3 = spawn_list[count % spawn_list.size()]
+    if networked and is_host and not domination:
+        # A newly joined human can replace a bot from the middle of the
+        # roster. During briefing its free slot need not be the last one.
+        for offset in spawn_list.size():
+            var trial:Vector3 = spawn_list[(count+offset)%spawn_list.size()]
+            if not players.values().any(func(a:CityActor):return a!=actor and a.alive and a.position.distance_squared_to(trial)<0.85*0.85):
+                point = trial
+                break
+    var target: Vector3 = arena.sites[0]
+    var dir = target - point
+    actor.spawn_at(point,false,atan2(-dir.x,-dir.z))
+    if is_local:
+        look_yaw = actor.yaw
+        look_pitch = 0.0
+        actor.set_local_view(true)
+    if domination: domination.bench(actor)
+    if not is_host:
+        actor.hit_zones.collision_layer = 0
+        actor.collision_layer = 0
+    return actor
+
+func add_bots(team_size: int) -> void:
+    var labels = ["Vlk","Marek","Jan","Lípa","Atlas","Nora","Borek","Jitka","Viktor","Tereza"]
+    labels.append_array(["Robin","Pavel","Saša","Iveta","Karel","Anna","Otto","René","Petr","Eva"])
+    for team in [CityRules.DEFENDERS,CityRules.ATTACKERS]:
+        while count_team(team) < team_size:
+            add_actor(next_bot_id,team,labels[(-next_bot_id-1)%labels.size()],true,false)
+            next_bot_id -= 1
+
+func request_deployment(index:int) -> void:
+    if not domination or hud.paused: return
+    if is_host:
+        domination.deploy(local_actor(),index)
+    else:
+        deploy_remote.rpc_id(1,index)
+
+@rpc("any_peer","call_remote","reliable")
+func deploy_remote(index:int) -> void:
+    if is_host and domination:
+        domination.deploy(players.get(multiplayer.get_remote_sender_id()),index)
+
+func local_actor() -> CityActor:
+    return players.get(local_id) as CityActor
+
+func _unhandled_input(event: InputEvent) -> void:
+    if not active or hud.settings_panel.visible: return
+    if event.is_action_pressed("escape"):
+        hud.toggle_pause()
+        get_viewport().set_input_as_handled()
+    elif observing:
+        if not hud.paused and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+            cycle_observer(-1 if event.keycode == KEY_LEFT else 1)
+            get_viewport().set_input_as_handled()
+        return
+    elif domination and (not local_actor() or not local_actor().alive): return
+    elif event.is_action_pressed("shop") and not domination:
+        hud.toggle_shop()
+        get_viewport().set_input_as_handled()
+    elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+        var local=local_actor()
+        var speed=0.0024*settings.values.sensitivity*(local.camera.fov/settings.values.fov if local else 1.0)
+        look_yaw -= event.relative.x * speed
+        look_pitch = clampf(look_pitch - event.relative.y * speed*(-1.0 if settings.values.invert_y else 1.0),-1.45,1.45)
+    elif event.is_action_pressed("autobuy") and not hud.paused:
+        purchase("autobuy")
+    elif event.is_action_pressed("rebuy") and not hud.paused:
+        purchase("rebuy")
+    elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+        if event.is_action_pressed("next_primary"): pending_slot = "primary"
+        if event.is_action_pressed("next_secondary"): pending_slot = "secondary"
+
+func read_input() -> Dictionary:
+    var actor = local_actor()
+    var enabled = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and actor != null and actor.alive
+    var slot = pending_slot
+    pending_slot = ""
+    if enabled:
+        for name in ["primary","secondary","melee","grenade","bomb","flash","smoke","last_weapon"]:
+            if Input.is_action_just_pressed(name): slot = name
+    var result = {"yaw":look_yaw,"pitch":look_pitch,"move":Vector2.ZERO,"jump":false,"walk":false,"crouch":false,"fire":false,"reload":false,"use":false,"drop":false,"slot":slot,"aim":false}
+    if enabled:
+        result.merge({"move":Input.get_vector("left","right","forward","back"),"jump":Input.is_action_just_pressed("jump"),"walk":Input.is_action_pressed("walk"),"crouch":Input.is_action_pressed("crouch"),"fire":Input.is_action_pressed("fire"),"reload":Input.is_action_just_pressed("reload"),"use":Input.is_action_pressed("use"),"drop":Input.is_action_just_pressed("drop"),"aim":Input.is_action_pressed("aim"),"sight":Input.is_action_pressed("sight"),"suppressor":Input.is_action_pressed("suppressor"),"fire_mode":Input.is_action_pressed("fire_mode"),"inspect":Input.is_action_just_pressed("inspect")},true)
+    return result
+
+@rpc("any_peer","call_remote","unreliable_ordered")
+func send_input(command: Dictionary) -> void:
+    if not is_host or not active: return
+    var id = multiplayer.get_remote_sender_id()
+    if not players.has(id) or not players[id].alive: return
+    if not command.get("move") is Vector2: return
+    if not is_finite(float(command.get("yaw",0))) or not is_finite(float(command.get("pitch",0))): return
+    var move: Vector2 = command.move
+    if not move.is_finite(): return
+    command.move = move.limit_length(1.0)
+    command.pitch = clampf(float(command.pitch),-1.45,1.45)
+    # Several input packets can arrive between ticks. Preserve an unconsumed tap.
+    if command.get("slot","")=="" and remote_commands.has(id) and now-remote_commands[id].time<0.3:
+        command.slot = remote_commands[id].command.get("slot","")
+    remote_commands[id] = {"command":command,"time":now}
+
+func _physics_process(delta: float) -> void:
+    if not active or loading: return
+    if hud.paused and not networked:return
+    now += delta
+    var local_command = read_input()
+    var local = local_actor()
+    if local and local.alive:
+        if not is_host: local.set_look(look_yaw,look_pitch)
+    if not is_host:
+        send_input.rpc_id(1,local_command)
+        update_spectator()
+        hud.update_game(delta)
+        return
+    if domination:
+        domination.prepare()
+    else:
+        var roster = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
+        var alive = roster.duplicate()
+        for actor in players.values():
+            roster[actor.team] += 1
+            if actor.alive: alive[actor.team] += 1
+        handle_event(rules.advance(now,roster,alive))
+    var live = rules.live() or (not domination and rules.phase == CityRules.Phase.WAITING)
+    var commands: Dictionary = {}
+    for actor in players.values():
+        if not actor.alive: continue
+        var command: Dictionary
+        if actor.actor_id == local_id:
+            command = local_command
+        elif actor.bot:
+            command = bot_input(actor,delta) if live else {}
+        else:
+            var data = remote_commands.get(actor.actor_id,{})
+            command = data.get("command",{}) if now-float(data.get("time",-100.0))<0.3 else {}
+            # One tap of G drops one item, even if the next input packet is late.
+            if command.get("drop",false) or command.get("slot","")!="":
+                data.command = command.duplicate()
+                data.command.drop = false
+                data.command.slot = ""
+        commands[actor.actor_id] = command
+        # A held trigger must not fire the gun drawn automatically after planting.
+        if not command.get("fire",false): blocked_triggers.erase(actor.actor_id)
+        if actor.equipped=="bomb" and command.get("fire",false): blocked_triggers[actor.actor_id]=true
+        if wants_operation(actor,command):
+            command = command.duplicate()
+            command.merge({"aim":false,"sight":false,"suppressor":false,"fire_mode":false,"inspect":false},true)
+        if rules.phase == CityRules.Phase.BRIEFING:
+            if command.get("slot","")!="": actor.select_slot(command.slot)
+            if command.get("drop",false) and actor.equipped == "bomb": drop_bomb(actor)
+        actor.step(delta,command,live)
+        if live and actor.is_on_floor():
+            var speed=Vector2(actor.velocity.x,actor.velocity.z).length()
+            if speed>0.6:
+                step_distance[actor.actor_id]=float(step_distance.get(actor.actor_id,0.0))+speed*delta
+                if step_distance[actor.actor_id]>1.45:
+                    step_distance[actor.actor_id]=0.0
+                    var volume=-24.0 if command.get("walk",false) or actor.crouched else -12.0
+                    play_3d(footsteps[randi()%footsteps.size()],actor.global_position,volume)
+        if actor.global_position.y < -15:
+            if actor.take_hit(500.0,false): on_death(actor,null,"pád")
+        if live and actor.alive:
+            if command.get("drop", false): drop_equipped(actor)
+            if wants_operation(actor,command):
+                if command.get("fire",false): blocked_triggers[actor.actor_id]=true
+            else:
+                pickup_near(actor)
+                if actor.equipped != "bomb" and not blocked_triggers.has(actor.actor_id) and actor.try_fire(bool(command.get("fire",false)),bool(command.get("aim",false))):
+                    fire_weapon(actor)
+        else:
+            actor.fire_was_down = false
+    if rules.live():
+        if game_mode=="bomb":update_objective(delta,commands)
+        elif game_mode=="hostage":update_hostages(delta,commands)
+    for actor in players.values():
+        actor.body.using_item = rules.live() and actor.actor_id == objective_operator and actor.alive
+    if game_mode == "bomb" and rules.phase == CityRules.Phase.BRIEFING: update_pickups(commands)
+    update_grenades(delta)
+    if domination:
+        domination.tick(delta)
+        if not pickup_nodes.is_empty() and now-float(pickup_nodes[0].available)>30.0:
+            pickup_nodes.pop_front().node.queue_free()
+    for cloud in clouds.duplicate():
+        if now >= float(cloud.until):
+            cloud.node.queue_free()
+            clouds.erase(cloud)
+    update_spectator()
+    hud.update_game(delta)
+    if networked:
+        snapshot_clock += delta
+        if snapshot_clock >= 0.05:
+            snapshot_clock = 0.0
+            send_snapshot()
+
+func view_actor() -> CityActor:
+    return players.get(watched_id) as CityActor if observing else local_actor()
+
+func cycle_observer(direction:int) -> void:
+    var live:Array[int] = []
+    for actor:CityActor in players.values():
+        if actor.alive: live.append(actor.actor_id)
+    if live.is_empty():
+        watched_id = 0
+        return
+    var current := live.find(watched_id)
+    watched_id = live[posmod(current+direction,live.size())] if current >= 0 else live[0]
+
+func follow_observed_bot() -> void:
+    var subject := view_actor()
+    if not subject or not subject.alive:
+        cycle_observer(1)
+        subject = view_actor()
+    if not subject:
+        show_preview()
+        return
+    if not is_instance_valid(preview_camera): show_preview()
+    var eye := subject.eye_position()
+    var behind := subject.global_basis.z
+    var end := eye + behind * 3.2 + Vector3.UP * 0.85
+    var ray := PhysicsRayQueryParameters3D.create(eye,end,1|4)
+    var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+    preview_camera.position = end if hit.is_empty() else hit.position + hit.normal * 0.12
+    preview_camera.look_at(eye - behind * 1.0)
+    preview_camera.current = true
+
+func update_spectator() -> void:
+    if observing:
+        follow_observed_bot()
+        return
+    var actor = local_actor()
+    if actor == null: return
+    if actor.alive:
+        if not actor.camera.current: actor.camera.current = true
+        return
+    for other in players.values():
+        if other.alive and other.team == actor.team:
+            other.camera.current = true
+            return
+    show_preview()
+
+func handle_event(event: int) -> void:
+    match event:
+        CityRules.Event.NONE: return
+        CityRules.Event.RESET:
+            clear_round_objects()
+            for actor in players.values(): actor.credits = int(config.start_credits)
+            loss_streak = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
+        CityRules.Event.ROUND_STARTED:
+            clear_round_objects()
+            if networked and is_host and bot_count > 1: add_bots(bot_count)
+            var indices = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
+            for actor in players.values():
+                var carry = actor.alive and rules.round_number > 1
+                if rules.round_number == 1: actor.credits = int(config.start_credits)
+                var points = arena.round_slots[actor.team]
+                var index = indices[actor.team]
+                indices[actor.team] += 1
+                var position_value: Vector3 = points[index % points.size()]
+                var direction: Vector3 = arena.sites[index % arena.sites.size()] - position_value
+                actor.spawn_at(position_value,carry,atan2(-direction.x,-direction.z))
+                actor.played_round = rules.round_number
+                if actor.actor_id == local_id:
+                    look_yaw = actor.yaw
+                    look_pitch = actor.pitch
+                if actor.bot:
+                    auto_buy(actor)
+            if game_mode=="bomb":assign_bomb()
+            else:create_hostages()
+            hud.notice("Nákup výbavy · " + settings.action_text("shop"))
+        CityRules.Event.COMBAT_STARTED:
+            hud.close_shop()
+            hud.notice("Kolo začíná")
+        CityRules.Event.BOMB_PLANTED:
+            hud.close_shop()
+            hud.notice("Bomba položena · " + "AB"[bomb_site])
+        CityRules.Event.ROUND_ENDED:
+            cancel_operation()
+            if game_mode == "bomb":
+                hide_bomb()
+                arena.site_visual(-1)
+                bomb_dropped = false
+                if rules.detonated:
+                    explosion(bomb_pos,config.bomb_damage,config.blast_radius,0,"Bomba")
+            for team in [CityRules.DEFENDERS,CityRules.ATTACKERS]:
+                loss_streak[team] = 0 if team == rules.winner else mini(4,int(loss_streak[team])+1)
+            for actor in players.values():
+                if actor.played_round == rules.round_number:
+                    var reward = int(config.win_credits) if actor.team == rules.winner else int(config.loss_credits)+int(config.loss_streak_bonus)*int(loss_streak[actor.team])
+                    actor.credit(reward)
+            hud.close_shop()
+            hud.notice(rules.reason)
+
+func clear_round_objects() -> void:
+    for pickup in pickup_nodes:
+        if is_instance_valid(pickup.node): pickup.node.queue_free()
+    pickup_nodes.clear()
+    for hostage in hostages:
+        if is_instance_valid(hostage.node):hostage.node.queue_free()
+    hostages.clear()
+    for g in grenades:
+        if is_instance_valid(g.node): g.node.queue_free()
+    grenades.clear()
+    for c in clouds:
+        if is_instance_valid(c.node): c.node.queue_free()
+    clouds.clear()
+    for kit in kit_nodes: kit.queue_free()
+    kit_nodes.clear()
+    hide_bomb()
+    bomb_carrier = 0
+    bomb_dropped = false
+    bomb_site = -1
+    bomb_pos = Vector3.ZERO
+    bot_brains.clear()
+    blocked_triggers.clear()
+    remote_commands.clear()
+    cancel_operation()
+    bomb_feedback.reset()
+    bot_routes.clear()
+    if is_instance_valid(arena): arena.site_visual(-1)
+    for actor in players.values(): remove_bomb(actor)
+
+func assign_bomb() -> void:
+    var humans: Array[CityActor] = []
+    var bots: Array[CityActor] = []
+    for actor in players.values():
+        if actor.team != CityRules.ATTACKERS or not actor.alive: continue
+        if actor.bot: bots.append(actor)
+        else: humans.append(actor)
+    var candidates := humans if not humans.is_empty() else bots
+    if not candidates.is_empty():
+        give_bomb(candidates[(rules.round_number-1) % candidates.size()])
+
+func give_bomb(actor: CityActor) -> void:
+    if actor.team != CityRules.ATTACKERS or not actor.alive or bomb_site >= 0: return
+    if players.has(bomb_carrier): remove_bomb(players[bomb_carrier])
+    bomb_carrier = actor.actor_id
+    bomb_dropped = false
+    drop_owner = 0
+    last_safe_bomb_pos = actor.global_position
+    actor.inventory["bomb"] = "bomb"
+    actor.ammunition["bomb"] = {"mag":-1,"reserve":-1}
+    hide_bomb()
+    bot_routes.clear()
+
+func remove_bomb(actor: CityActor) -> void:
+    actor.inventory.erase("bomb")
+    actor.ammunition.erase("bomb")
+    if actor.equipped == "bomb":
+        actor.equip(str(actor.inventory.get("primary",actor.inventory.get("secondary","utility"))))
+
+func hide_bomb() -> void:
+    if is_instance_valid(bomb_node): bomb_node.queue_free()
+    bomb_node = null
+
+func show_bomb(point: Vector3) -> void:
+    hide_bomb()
+    bomb_node = CityModels.gun("bomb")
+    add_child(bomb_node)
+    # Center the terminal (as opposed to its hand socket) on the interaction point.
+    bomb_node.get_node("Terminal").position = Vector3(0,.047,0)
+    bomb_node.position = point
+    var lamp := OmniLight3D.new()
+    lamp.name = "Pulse"
+    lamp.position.y = .20
+    lamp.light_color = CityArena.ARMED
+    lamp.omni_range = 1.65
+    lamp.light_energy = 0.0
+    bomb_node.add_child(lamp)
+
+func drop_bomb(actor: CityActor) -> void:
+    if bomb_carrier != actor.actor_id: return
+    cancel_operation()
+    bomb_carrier = 0
+    var p := actor.global_position
+    if actor.alive:
+        var front := p - actor.global_basis.z * 1.35
+        if clear_reach(p+Vector3.UP*.65,front+Vector3.UP*.15):
+            var ground := arena.ground_at(front.x,front.z)
+            if absf(ground.y-p.y)<.65: p = front
+    bomb_pos = arena.ground_at(p.x,p.z)
+    if bomb_pos.y < -90.0 or actor.global_position.y < -15:
+        bomb_pos = last_safe_bomb_pos
+    drop_owner = actor.actor_id
+    pickup_after = now + .85
+    bomb_dropped = true
+    remove_bomb(actor)
+    show_bomb(bomb_pos)
+    bot_routes.clear()
+
+func clear_reach(a:Vector3,b:Vector3) -> bool:
+    var ray := PhysicsRayQueryParameters3D.create(a,b,1|4)
+    return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func can_reach(actor:CityActor, point:Vector3, radius:float) -> bool:
+    return actor.global_position.distance_to(point) <= radius and clear_reach(actor.eye_position(),point+Vector3.UP*.12)
+
+func update_pickups(commands: Dictionary) -> void:
+    if players.has(bomb_carrier):
+        var carrier:CityActor = players[bomb_carrier]
+        if carrier.is_on_floor(): last_safe_bomb_pos = carrier.global_position
+    if not bomb_dropped and kit_nodes.is_empty(): return
+    for actor in players.values():
+        if not actor.alive: continue
+        if actor.team == CityRules.DEFENDERS and not actor.has_kit:
+            for kit in kit_nodes:
+                if can_reach(actor,kit.position,config.pickup_radius):
+                    actor.has_kit = true
+                    kit_nodes.erase(kit)
+                    kit.queue_free()
+                    break
+        if not bomb_dropped or actor.team != CityRules.ATTACKERS: continue
+        if actor.actor_id == drop_owner:
+            if actor.global_position.distance_to(bomb_pos)>float(config.pickup_radius):
+                drop_owner = 0
+            elif now < pickup_after or not commands.get(actor.actor_id,{}).get("use",false):
+                continue
+        if can_reach(actor,bomb_pos,config.pickup_radius):
+            give_bomb(actor)
+
+func place_kit(point:Vector3) -> void:
+    var node := CityModels.kit_pack()
+    add_child(node)
+    node.position = point
+    kit_nodes.append(node)
+
+func cancel_operation() -> void:
+    objective_operator = 0
+    objective_progress = 0.0
+    operation_site = -1
+
+func wants_operation(actor:CityActor, command:Dictionary) -> bool:
+    if game_mode != "bomb" or not actor.alive: return false
+    if command.get("jump",false) or command.get("drop",false) or command.get("reload",false) or command.get("slot","")!="": return false
+    if command.get("move",Vector2.ZERO).length_squared() > .001: return false
+    if rules.phase == CityRules.Phase.COMBAT and actor.actor_id == bomb_carrier:
+        return arena.site_at(actor.global_position)>=0 and (command.get("use",false) or (actor.equipped=="bomb" and command.get("fire",false)))
+    if rules.phase == CityRules.Phase.PLANTED and actor.team == CityRules.DEFENDERS:
+        return command.get("use",false) and actor.global_position.distance_to(bomb_pos)<=float(config.defuse_radius)
+    return false
+
+func can_operate(actor:CityActor, command:Dictionary) -> bool:
+    if not wants_operation(actor,command): return false
+    if actor.velocity.length_squared()>.09: return false
+    var p := actor.global_position
+    if absf(p.y-arena.ground_at(p.x,p.z).y)>.14: return false
+    if rules.phase == CityRules.Phase.PLANTED:
+        return can_reach(actor,bomb_pos,config.defuse_radius)
+    return actor.team == CityRules.ATTACKERS and actor.inventory.has("bomb")
+
+func update_objective(delta: float, commands: Dictionary) -> void:
+    if game_mode != "bomb" or not rules.live() or now >= rules.deadline:
+        cancel_operation()
+        return
+    update_pickups(commands)
+    var chosen: CityActor
+    var site := -1
+    var duration := float(config.plant_time)
+    if rules.phase == CityRules.Phase.COMBAT:
+        var carrier: CityActor = players.get(bomb_carrier)
+        if carrier and can_operate(carrier,commands.get(bomb_carrier,{})):
+            chosen = carrier
+            site = arena.site_at(carrier.global_position)
+    else:
+        for actor in players.values():
+            if not can_operate(actor,commands.get(actor.actor_id,{})): continue
+            if chosen == null or actor.actor_id == objective_operator: chosen = actor
+        if chosen: duration = float(config.kit_defuse_time if chosen.has_kit else config.defuse_time)
+    if chosen == null:
+        cancel_operation()
+        return
+    if objective_operator != chosen.actor_id or site != operation_site:
+        cancel_operation()
+        objective_operator = chosen.actor_id
+        operation_site = site
+        chosen.reload_left = 0.0
+        chosen.handling.reset()
+        if site >= 0: chosen.equip("bomb")
+    objective_progress += delta / duration
+    if objective_progress < 1.0 - 0.000001: return
+    cancel_operation()
+    var event := rules.plant(now) if site >= 0 else rules.defuse(now)
+    if event == CityRules.Event.NONE: return
+    if site >= 0:
+        bomb_site = site
+        bomb_pos = arena.ground_at(chosen.global_position.x,chosen.global_position.z)
+        bomb_carrier = 0
+        remove_bomb(chosen)
+        show_bomb(bomb_pos)
+        arena.site_visual(bomb_site)
+        bot_routes.clear()
+    chosen.credit(int(config.objective_credits))
+    handle_event(event)
+
+func can_buy(actor: CityActor) -> bool:
+    if actor == null or not actor.alive or not rules.can_buy(now): return false
+    for point in arena.spawns[actor.team]:
+        if actor.global_position.distance_to(point) <= float(config.buy_radius): return true
+    return false
+
+func purchase(id: String) -> void:
+    if is_host:
+        hud.notice(server_buy(local_actor(),id))
+    else:
+        remote_buy.rpc_id(1,id)
+
+func server_buy(actor: CityActor,id: String) -> String:
+    if not can_buy(actor): return "Nákup je dostupný v nákupní zóně"
+    if id == "autobuy":
+        auto_buy(actor)
+        return "Výbava nakoupena"
+    if id == "rebuy":
+        var history=actor.last_purchases.duplicate()
+        for item in history:
+            if item not in ["primary_ammo","secondary_ammo"]:buy_item(actor,item)
+        for item in history:
+            if item in ["primary_ammo","secondary_ammo"]:fill_ammo(actor,item)
+        return "Opakovaný nákup dokončen"
+    if id in ["primary_ammo_full","secondary_ammo_full"]:
+        return fill_ammo(actor,id.trim_suffix("_full"))
+    return buy_item(actor,id)
+
+func buy_item(actor:CityActor,id:String) -> String:
+    if not equipment.has(id):return actor.buy(id)
+    var slot=str(equipment[id].slot)
+    var previous=str(actor.inventory.get(slot,""))
+    var ammo:Dictionary=actor.ammunition.get(previous,{}).duplicate(true)
+    var result=actor.buy(id)
+    if result=="Zakoupeno" and slot in ["primary","secondary"] and previous!="" and previous!=id:
+        spawn_pickup(actor,previous,ammo)
+    return result
+
+@rpc("any_peer", "call_remote", "reliable")
+func remote_buy(id: String) -> void:
+    if not is_host: return
+    var peer_id = multiplayer.get_remote_sender_id()
+    if not players.has(peer_id): return
+    var actor:CityActor=players[peer_id]
+    var result=server_buy(actor,id)
+    buy_result.rpc_id(peer_id,result,actor.snapshot())
+    send_snapshot()
+
+@rpc("authority", "call_remote", "reliable")
+func buy_result(message: String, snapshot:Dictionary) -> void:
+    var actor=local_actor()
+    if actor and int(snapshot.get("id",-1))==local_id:
+        actor.apply_snapshot(snapshot)
+        actor.set_look(look_yaw,look_pitch)
+        hud.refresh_shop()
+    hud.notice(message)
+
+func fill_ammo(actor:CityActor,id:String) -> String:
+    var bought=false
+    var result=actor.buy(id)
+    while result.begins_with("Zakoupeny"):
+        bought=true
+        result=actor.buy(id)
+    return "Doplněna munice" if bought else result
+
+func auto_buy(actor: CityActor) -> void:
+    if not actor.inventory.has("primary"):
+        for id in ["assault" if actor.team==CityRules.ATTACKERS else "carbine","compact","micro"]:
+            if actor.credits >= int(equipment[id].price):
+                actor.buy(id)
+                break
+    actor.buy("armor")
+    fill_ammo(actor,"primary_ammo")
+    fill_ammo(actor,"secondary_ammo")
+    if game_mode=="bomb" and actor.team==CityRules.DEFENDERS: actor.buy("kit")
+    if not actor.inventory.has("grenade"): actor.buy("frag")
+
+func drop_equipped(actor: CityActor) -> void:
+    if actor.equipped == "bomb":
+        drop_bomb(actor)
+        return
+    var item_id = actor.equipped
+    if item_id == "utility": return
+    var slot = str(equipment[item_id].slot)
+    var data = actor.ammunition[item_id].duplicate(true)
+    actor.inventory.erase(slot)
+    actor.ammunition.erase(item_id)
+    actor.equip(str(actor.inventory.get("primary",actor.inventory.get("secondary","utility"))))
+    spawn_pickup(actor,item_id,data)
+
+func spawn_pickup(actor:CityActor,item_id:String,data:Dictionary) -> void:
+    var node = CityModels.gun(str(equipment[item_id].model))
+    add_child(node)
+    if data.get("suppressor",false):node.get_node("Weapon/Pose/Suppressor").scale=Vector3.ONE
+    if item_id=="burst" and data.get("burst",false):node.get_node("Weapon/Pose/Selector").rotation.x=deg_to_rad(42)
+    node.position = actor.global_position + actor.aim_direction()*0.55 + Vector3.UP*0.15
+    node.rotation.z = PI / 2.0
+    pickup_nodes.append({"node":node,"item":item_id,"ammo":data,"owner":actor.actor_id,"available":now+0.65})
+
+func pickup_near(actor: CityActor) -> void:
+    for record in pickup_nodes.duplicate():
+        if not is_instance_valid(record.node) or actor.global_position.distance_to(record.node.global_position) > 1.15: continue
+        if int(record.get("owner",0))==actor.actor_id and now<float(record.get("available",0.0)):continue
+        var id = str(record.item)
+        var slot = str(equipment[id].slot)
+        if actor.inventory.has(slot): continue
+        actor.inventory[slot] = id
+        actor.ammunition[id] = record.ammo
+        actor.equip(id)
+        record.node.queue_free()
+        pickup_nodes.erase(record)
+        break
+
+func on_death(victim: CityActor, attacker: CityActor, weapon: String) -> void:
+    bot_brains.erase(victim.actor_id)
+    if victim.actor_id == objective_operator: cancel_operation()
+    if bomb_carrier == victim.actor_id: drop_bomb(victim)
+    if game_mode == "bomb" and rules.live() and victim.has_kit:
+        var point := arena.ground_at(victim.global_position.x,victim.global_position.z)
+        if point.y > -90.0: place_kit(point)
+        victim.has_kit = false
+    if domination:
+        domination.bench(victim,Battle.Rules.RESPAWN)
+    elif victim.inventory.has("primary"):
+        victim.equip(str(victim.inventory.primary))
+        drop_equipped(victim)
+    if attacker and attacker != victim:
+        if attacker.team != victim.team:
+            attacker.kills += 1
+            if rules.live(): attacker.credit(int(config.kill_credits))
+        else:
+            attacker.credit(-400)
+    var source = attacker.display_name if attacker else "Prostředí"
+    var message = source + "  /  " + weapon + "  /  " + victim.display_name
+    hud.killfeed(message)
+    if networked: remote_killfeed.rpc(message)
+
+@rpc("authority","call_remote","reliable")
+func remote_killfeed(message: String) -> void:
+    hud.killfeed(message)
+
+func fire_weapon(actor: CityActor) -> void:
+    var weapon_id = actor.equipped
+    var spec = equipment[weapon_id]
+    if weapon_id in ["frag","flash","smoke"]:
+        throw_grenade(actor,weapon_id)
+        return
+    if spec.slot == "melee":
+        knife_attack(actor,spec)
+        return
+    var origin = actor.eye_position()
+    var hearing_range := 13.0 if actor.handling.silenced() else 31.0
+    for id in bot_brains:
+        var listener:CityActor = players.get(id)
+        if listener and listener.alive and listener.team != actor.team and listener.position.distance_squared_to(origin) < hearing_range * hearing_range:
+            bot_brains[id].hear(origin,now)
+    var space := get_world_3d().direct_space_state
+    var end_point: Vector3 = origin
+    for i in int(spec.pellets):
+        var direction := actor.aim_direction(actor.fire_control.shot_cone,true)
+        var hit := Ballistics.trace(space,actor,spec,direction)
+        if i==0: end_point = hit.point
+        var victim:CityActor = hit.get("victim")
+        if not victim or not victim.alive: continue
+        if victim.team==actor.team and not config.friendly_fire: continue
+        var killed := victim.take_bullet(hit.damage,hit.region,spec.armor_fraction)
+        if killed: on_death(victim,actor,str(spec.name))
+    var animated=actor.handling.active()
+    var start=actor.handling.muzzle() if animated else origin
+    var audible=not animated
+    var visible_trace=not actor.handling.silenced()
+    if visible_trace: shot_effect(start,end_point,audible)
+    if networked: remote_shot.rpc(actor.actor_id,start,end_point,audible,visible_trace)
+
+func knife_attack(actor:CityActor, spec:Dictionary) -> void:
+    var stab := actor.knife_stab
+    var mode:Dictionary = spec.stab if stab else spec
+    var damage:float = spec.repeat_damage if not stab and actor.slash_chain>0.0 else mode.damage
+    actor.slash_chain = 0.0 if stab else 0.9
+    var contact := Ballistics.knife_trace(get_world_3d().direct_space_state,actor,mode.range,stab)
+    var victim:CityActor = contact.get("victim")
+    var hit := victim != null and victim.alive and (victim.team!=actor.team or bool(config.friendly_fire))
+    if hit:
+        var toward := victim.global_position-actor.global_position
+        toward.y = 0.0
+        if toward.normalized().dot(-victim.global_basis.z)>0.5:
+            damage = mode.back_damage
+        # A knife deals uniform damage at any height with no bullet headshot bonus.
+        if victim.take_bullet(damage,"chest",spec.armor_fraction):
+            on_death(victim,actor,str(spec.name))
+    knife_sound(actor.eye_position(),stab,hit)
+    if networked: knife_sound.rpc(actor.eye_position(),stab,hit)
+
+@rpc("authority","call_remote","unreliable")
+func knife_sound(origin:Vector3,stab:bool,hit:bool) -> void:
+    play_3d(preload("res://weapons/audio/stab.wav") if stab else preload("res://weapons/audio/slash.wav"),origin,-12.0)
+    if hit: play_3d(preload("res://weapons/audio/knife_hit.wav"),origin,-9.0)
+
+@rpc("authority","call_remote","unreliable")
+func remote_shot(id:int,origin:Vector3,target:Vector3,audible:bool,visible_trace:bool) -> void:
+    var shooter=players.get(id)
+    if shooter and shooter.handling.active() and shooter.alive:
+        shooter.handling.discharge()
+        origin=shooter.handling.muzzle()
+    if visible_trace: shot_effect(origin,target,audible)
+
+func shot_effect(origin:Vector3,target:Vector3,audible:bool) -> void:
+    if audible: play_3d(audio_shot,origin,-10.0)
+    var direction:=target-origin
+    if direction.length_squared()<.000001:return
+    WeaponHandling.prepare_effects()
+    var tracer:=MeshInstance3D.new()
+    tracer.mesh=WeaponHandling.trace_mesh
+    var up:=Vector3.RIGHT if absf(direction.normalized().y)>.999 else Vector3.UP
+    var frame:=Basis.looking_at(direction,up)
+    frame.z=-direction
+    tracer.transform=Transform3D(frame,origin)
+    add_child(tracer)
+    get_tree().create_timer(0.055).timeout.connect(tracer.queue_free)
+
+func play_3d(audio: AudioStream, point:Vector3,volume:float) -> void:
+    if audio==null: return
+    var player=AudioStreamPlayer3D.new()
+    player.stream=audio
+    player.bus="Effects"
+    player.position=point
+    player.volume_db=volume
+    player.max_distance=100.0
+    player.unit_size=8.0
+    add_child(player)
+    player.finished.connect(player.queue_free)
+    player.play()
+
+func throw_grenade(actor: CityActor,id:String) -> void:
+    var node=CityModels.gun("grenade")
+    add_child(node)
+    node.position=actor.eye_position()
+    grenades.append({"node":node,"owner":actor.actor_id,"id":id,"vel":actor.aim_direction()*14.0+Vector3.UP*3.4,"due":now+1.65})
+    if int(actor.ammunition[id].mag)<=0:
+        actor.inventory.erase(str(equipment[id].slot))
+        actor.ammunition.erase(id)
+        actor.equip(str(actor.inventory.get("primary",actor.inventory.get("secondary","utility"))))
+
+func update_grenades(delta:float) -> void:
+    for g in grenades.duplicate():
+        var node: Node3D=g.node
+        if now>=float(g.due):
+            if g.id=="frag": explosion(node.position,90.0,7.5,int(g.owner),"Granát")
+            elif g.id=="flash": flash_grenade(node.position)
+            else: smoke_grenade(node.position)
+            node.queue_free()
+            grenades.erase(g)
+            continue
+        var vel:Vector3=g.vel
+        vel.y-=9.8*delta
+        var target=node.position+vel*delta
+        var query=PhysicsRayQueryParameters3D.create(node.position,target,1|4)
+        var hit=get_world_3d().direct_space_state.intersect_ray(query)
+        if not hit.is_empty():
+            node.position=hit.position+hit.normal*0.08
+            vel=vel.bounce(hit.normal)*0.46
+        else: node.position=target
+        g.vel=vel
+
+func explosion(point:Vector3,damage:float,radius:float,owner:int,weapon:String) -> void:
+    play_3d(audio_explosion,point,-5.0)
+    var attacker=players.get(owner) as CityActor
+    for victim in players.values():
+        if not victim.alive: continue
+        var distance=victim.global_position.distance_to(point)
+        if distance>=radius:continue
+        var ray=PhysicsRayQueryParameters3D.create(point+Vector3.UP*0.25,victim.eye_position(),1|4)
+        if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():continue
+        if victim.take_hit(damage*(1.0-distance/radius),false): on_death(victim,attacker,weapon)
+    if weapon == "Bomba":
+        bomb_feedback.blast(self,point)
+    else:
+        grenade_visual(point,0,0.24)
+        if networked: remote_grenade.rpc(point,0,0.24)
+
+func flash_grenade(point:Vector3) -> void:
+    for actor in players.values():
+        if not actor.alive or actor.eye_position().distance_to(point)>20.0: continue
+        var direction=(point-actor.eye_position()).normalized()
+        var ray=PhysicsRayQueryParameters3D.create(actor.eye_position(),point,1|4)
+        if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():continue
+        actor.flash_left=maxf(actor.flash_left,clampf(actor.aim_direction().dot(direction)+0.4,0.12,1.0)*3.2)
+    grenade_visual(point,1,0.25)
+    if networked: remote_grenade.rpc(point,1,0.25)
+
+func smoke_grenade(point:Vector3) -> void:
+    grenade_visual(point,2,16.0)
+    if networked: remote_grenade.rpc(point,2,16.0)
+
+@rpc("authority","call_remote","unreliable")
+func remote_grenade(point:Vector3,kind:int,duration:float) -> void:
+    grenade_visual(point,kind,duration)
+
+func grenade_visual(point:Vector3,kind:int,duration:float) -> void:
+    var root=Node3D.new()
+    add_child(root)
+    root.position=point
+    CityModels.prepare_grenades()
+    var smoke:=kind==2
+    for i in range(7 if smoke else 1):
+        var effect:=MeshInstance3D.new()
+        effect.mesh=CityModels.grenade_clouds[1 if smoke else 0]
+        if smoke:effect.position=Vector3(randf_range(-1,1),1.2,randf_range(-1,1))
+        root.add_child(effect)
+    if smoke:clouds.append({"node":root,"until":now+duration,"point":point})
+    get_tree().create_timer(duration).timeout.connect(root.queue_free)
+
+func bot_input(actor:CityActor,delta:float) -> Dictionary:
+    if not bot_brains.has(actor.actor_id):
+        bot_brains[actor.actor_id] = BotBrain.new(actor.actor_id,now)
+    var order:Dictionary
+    if domination: order = domination.bot_order(actor)
+    elif game_mode == "hostage": order = hostage_order(actor)
+    else: order = bomb_order(actor)
+    return bot_brains[actor.actor_id].command(self,actor,delta,order)
+
+# Pick one available bot for a shared interaction. Once a player starts it,
+# the other bots leave the interaction space free until it finishes.
+func objective_helper(actor:CityActor, point:Vector3, defusing:bool) -> bool:
+    if objective_operator != 0: return objective_operator == actor.actor_id
+    var best := INF
+    var chosen := 0
+    for mate:CityActor in players.values():
+        if not mate.alive or mate.team != actor.team or (not mate.bot and mate != actor): continue
+        var cost := mate.position.distance_to(point)
+        if defusing and mate.has_kit: cost -= 8.0
+        if cost < best:
+            best = cost
+            chosen = mate.actor_id
+    return chosen == actor.actor_id
+
+func bomb_order(actor:CityActor) -> Dictionary:
+    var attack := actor.team == CityRules.ATTACKERS
+    var index := posmod(rules.round_number-1,2) if attack else absi(actor.actor_id)%2
+    var target := arena.sites[index]
+    var stop := 3.0
+    var operate := false
+    var use := false
+    if rules.phase == CityRules.Phase.PLANTED:
+        target = bomb_pos
+        if not attack and objective_helper(actor,target,true):
+            operate = can_reach(actor,target,config.defuse_radius-.18)
+            stop = 0.25
+        elif attack and rules.deadline-now < 7.0:
+            target = arena.spawns[actor.team][absi(actor.actor_id)%arena.spawns[actor.team].size()]
+        else:
+            stop = 5.5 + absi(actor.actor_id)%4
+    elif attack and bomb_dropped:
+        target = bomb_pos
+        if objective_helper(actor,target,false):
+            stop = 0.35
+            use = can_reach(actor,target,config.pickup_radius)
+        else: stop = 4.5
+    elif actor.actor_id == bomb_carrier:
+        operate = arena.site_at(actor.position) == index and actor.position.distance_to(target) < 3.15
+        stop = 0.5
+    elif attack and players.has(bomb_carrier):
+        var carrier:CityActor = players[bomb_carrier]
+        if not carrier.bot:
+            target = arena.sites[0] if carrier.position.distance_squared_to(arena.sites[0]) < carrier.position.distance_squared_to(arena.sites[1]) else arena.sites[1]
+        stop = 5.0 + absi(actor.actor_id)%3
+    var watch:Vector3 = arena.spawns[5-actor.team][0] - actor.position
+    return {"target":target,"stop":stop,"watch":watch,"operate":operate,"use":use}
+
+func hostage_order(actor:CityActor) -> Dictionary:
+    var target := arena.sites[absi(actor.actor_id)%arena.sites.size()]
+    var stop := 3.0
+    var use := false
+    var best := INF
+    # Prefer different waiting hostages, but take over the remaining one
+    # once a teammate has picked up or rescued the preferred hostage.
+    for offset in hostages.size():
+        var h:Dictionary = hostages[(absi(actor.actor_id)+offset)%hostages.size()]
+        if h.rescued: continue
+        var point:Vector3 = h.node.global_position
+        if h.escort == actor.actor_id:
+            target = rescue_point
+            stop = 1.2
+            # Give a slower follower time to reach the next turn.
+            if actor.position.distance_to(point)>7.0: target = actor.position
+            break
+        if h.escort != 0: continue
+        var cost := actor.position.distance_to(point) + offset*8.0
+        if cost >= best: continue
+        best = cost
+        target = point
+        if actor.team == CityRules.DEFENDERS:
+            stop = 1.4
+            use = actor.position.distance_to(point)<2.1
+        else: stop = 5.0
+    return {"target":target,"stop":stop,"use":use,"watch":arena.sites[0]-actor.position}
+
+func route_direction(actor:CityActor,target:Vector3) -> Vector3:
+    var pos := actor.global_position
+    var direction := target-pos
+    var state:Dictionary = bot_routes.get(actor.actor_id,{})
+    var replan:=state.is_empty()
+    if not replan:
+        var prior_goal:Vector3=state.goal
+        replan=target.distance_to(prior_goal)>.5 or (state.path.is_empty() and now>=float(state.next))
+        if now>=float(state.next):
+            replan=replan or pos.distance_to(state.get("last_position",pos))<.38
+            state.next=now+1.3
+            state.last_position=pos
+    if replan:
+        var planned=arena.path_between(pos,target)
+        state = {"path":planned,"goal":target,"index":0,"next":now+(.25 if planned.is_empty() else 1.3),"last_position":pos}
+        bot_routes[actor.actor_id] = state
+    var path:PackedVector3Array = state.path
+    state.index=arena.advance_route(path,int(state.index),pos)
+    if int(state.index)<path.size(): direction = path[int(state.index)]-pos
+    elif path.is_empty():
+        return Vector3.ZERO
+    var origin := pos+Vector3.UP*.8
+    var ahead := Vector3(direction.x,0,direction.z).normalized()
+    var ray := PhysicsRayQueryParameters3D.create(origin,origin+ahead*1.25,1|2|8,[actor.get_rid()])
+    if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+        direction = direction.rotated(Vector3.UP,1.05*signf(sin(now+actor.actor_id)))
+    return direction
+
+func state_for_hud() -> Dictionary:
+    var result=rules.snapshot(now) if is_host else remote_round.duplicate()
+    if domination:
+        result.defenders = domination.state.score[2]
+        result.attackers = domination.state.score[3]
+        return result
+    if is_host:
+        result.merge({"bomb_carrier":bomb_carrier,"bomb_dropped":bomb_dropped,"bomb_site":bomb_site,"bomb_pos":bomb_pos,"progress":objective_progress,"operator":objective_operator},true)
+        result["kits"] = kit_nodes.map(func(kit): return kit.position)
+        result["hostages"]=hostage_snapshot()
+        result["rescued"]=rescued_count()
+        result["can_buy_local"]=can_buy(local_actor())
+    return result
+
+func send_snapshot() -> void:
+    if not networked or not is_host: return
+    var state=state_for_hud()
+    if domination:
+        state["flags"] = domination.state.snapshot()
+    else:
+        var allowed:Dictionary={}
+        for actor in players.values(): allowed[actor.actor_id]=can_buy(actor)
+        state["allowed"]=allowed
+    state["ids"]=players.keys()
+    remote_round_state.rpc(state)
+    # Keep state packets below ENet's MTU by sending each actor and equipment separately.
+    for actor in players.values():
+        var snapshot=actor.snapshot()
+        if domination: snapshot["respawn"] = domination.wait_left(actor.actor_id)
+        var inventory=snapshot.inventory
+        var ammunition=snapshot.ammo
+        snapshot.erase("inventory")
+        snapshot.erase("ammo")
+        remote_actor_state.rpc(snapshot)
+        remote_equipment.rpc(actor.actor_id,inventory,ammunition)
+
+@rpc("authority","call_remote","unreliable_ordered")
+func remote_round_state(state:Dictionary) -> void:
+    if not active or is_host or loading: return
+    var previous := int(remote_round.get("phase",-1))
+    remote_round=state
+    remote_round["can_buy_local"]=bool(state.get("allowed",{}).get(local_id,false))
+    for id in players.keys():
+        if not state.ids.has(id):
+            voice.forget_peer(id)
+            players[id].queue_free()
+            players.erase(id)
+    if domination:
+        domination.state.sync(state.flags)
+        domination.state.winner = state.winner
+        domination.state.reason = state.reason
+        domination.paint()
+        return
+    if game_mode=="hostage":
+        apply_hostage_snapshot(state.get("hostages",[]))
+        return
+    var planted := int(state.phase)==CityRules.Phase.PLANTED
+    var dropped := bool(state.bomb_dropped)
+    if previous != int(state.phase):
+        arena.site_visual(int(state.bomb_site) if planted else -1)
+        if planted: hud.notice("Bomba položena · " + "AB"[int(state.bomb_site)])
+        if int(state.phase) in [CityRules.Phase.ROUND_RESULT,CityRules.Phase.MATCH_RESULT]:
+            hud.notice(state.reason)
+            if state.detonated:
+                play_3d(audio_explosion,state.bomb_pos,-5.0)
+                bomb_feedback.blast(self,state.bomb_pos)
+    if dropped or planted:
+        if not is_instance_valid(bomb_node): show_bomb(state.bomb_pos)
+        else: bomb_node.position=state.bomb_pos
+    else: hide_bomb()
+    var kits:Array = state.get("kits",[])
+    while kit_nodes.size() > kits.size(): kit_nodes.pop_back().queue_free()
+    for i in kits.size():
+        if i >= kit_nodes.size(): place_kit(kits[i])
+        else: kit_nodes[i].position = kits[i]
+
+@rpc("authority","call_remote","unreliable_ordered")
+func remote_actor_state(s:Dictionary) -> void:
+    if not active or is_host or loading:return
+    var id=int(s.id)
+    var actor:CityActor=players.get(id)
+    if actor==null:
+        actor=add_actor(id,int(s.team),str(s.name),bool(s.bot),id==local_id)
+        if id==local_id:
+            look_yaw=float(s.yaw)
+            look_pitch=float(s.pitch)
+    if domination:
+        actor.visible = s.alive
+        domination.respawn_at[id] = now + float(s.respawn)
+        if id==local_id and not actor.alive and s.alive:
+            look_yaw = float(s.yaw)
+            look_pitch = float(s.pitch)
+    s["inventory"]=actor.inventory
+    s["ammo"]=actor.ammunition
+    actor.apply_snapshot(s)
+    if id==local_id:actor.set_look(look_yaw,look_pitch)
+
+@rpc("authority","call_remote","unreliable_ordered")
+func remote_equipment(id:int,inventory:Dictionary,ammunition:Dictionary) -> void:
+    var actor:CityActor=players.get(id)
+    if actor:
+        actor.inventory=inventory.duplicate(true)
+        actor.ammunition=ammunition.duplicate(true)
+
+func setup_rescue_marker() -> void:
+    rescue_point=arena.spawns[CityRules.DEFENDERS][0]
+    if is_instance_valid(rescue_marker):rescue_marker.queue_free()
+    rescue_marker=Node3D.new()
+    add_child(rescue_marker)
+    rescue_marker.global_position=rescue_point
+    var mesh=MeshInstance3D.new()
+    var ring=TorusMesh.new()
+    ring.inner_radius=4.5
+    ring.outer_radius=4.6
+    mesh.mesh=ring
+    mesh.material_override=CityModels.material(Color("86d49e"))
+    rescue_marker.add_child(mesh)
+    var marker=Label3D.new()
+    marker.text="EVAKUACE"
+    marker.position.y=2.2
+    marker.font_size=42
+    marker.pixel_size=.011
+    marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+    marker.modulate=Color("b0fbd3")
+    rescue_marker.add_child(marker)
+
+func create_hostage_node(point:Vector3) -> Node3D:
+    var node=CityModels.character(0)
+    node.name="Hostage_%d" % hostages.size()
+    add_child(node)
+    node.global_position=point
+    var marker=Label3D.new()
+    marker.text="RUKOJMÍ"
+    marker.position.y=2.08
+    marker.font_size=30
+    marker.pixel_size=.008
+    marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+    marker.modulate=Color("fff3b0")
+    node.add_child(marker)
+    return node
+
+func create_hostages() -> void:
+    var positions=arena.spawns[CityRules.ATTACKERS]
+    for i in [1,3]:
+        var point:Vector3=positions[i%positions.size()]+Vector3(0,0,2.2)
+        point=arena.ground_at(point.x,point.z)
+        if point.y < -90.0:point=positions[i%positions.size()]
+        var node=create_hostage_node(point)
+        hostages.append({"node":node,"escort":0,"rescued":false,"path":PackedVector3Array(),"next":0.0,"index":0})
+
+func update_hostages(delta:float,commands:Dictionary) -> void:
+    for hostage in hostages:
+        if bool(hostage.rescued):continue
+        var node:Node3D=hostage.node
+        var escort:CityActor=players.get(int(hostage.escort))
+        if hostage.escort != 0 and (escort == null or not escort.alive):
+            hostage.escort = 0
+            escort = null
+        if escort==null:
+            for actor in players.values():
+                if actor.alive and actor.team==CityRules.DEFENDERS and bool(commands.get(actor.actor_id,{}).get("use",false)) and actor.global_position.distance_to(node.global_position)<2.2:
+                    hostage.escort=actor.actor_id
+                    escort=actor
+                    hud.notice("Rukojmí následuje obránce")
+                    break
+        if escort==null:continue
+        var diff=escort.global_position-node.global_position
+        if diff.length()>1.5:
+            if now>=float(hostage.next):
+                hostage.path=arena.path_between(node.global_position,escort.global_position)
+                hostage.index=0
+                hostage.next=now+0.9
+            var path:PackedVector3Array=hostage.path
+            hostage.index=arena.advance_route(path,int(hostage.index),node.global_position)
+            var aim=path[int(hostage.index)] if int(hostage.index)<path.size() else escort.global_position
+            var horizontal=aim-node.global_position
+            horizontal.y=0
+            if horizontal.length()>.1:
+                var step_pos=node.global_position+horizontal.normalized()*minf(3.0*delta,horizontal.length())
+                var grounded=arena.ground_at(step_pos.x,step_pos.z)
+                if grounded.y>-90.0:
+                    var ray=PhysicsRayQueryParameters3D.create(node.global_position+Vector3.UP*.7,grounded+Vector3.UP*.7,1)
+                    if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():node.global_position=grounded
+                node.rotation.y=atan2(-horizontal.x,-horizontal.z)
+        if node.global_position.distance_to(rescue_point)<4.8:
+            hostage.rescued=true
+            node.hide()
+            escort.credit(int(config.objective_credits))
+            hud.notice("Rukojmí evakuován")
+    if not hostages.is_empty() and rescued_count()==hostages.size():
+        handle_event(rules.finish(CityRules.DEFENDERS,"Všechna rukojmí zachráněna",now))
+
+func rescued_count() -> int:
+    var number=0
+    for hostage in hostages:
+        if hostage.rescued:number+=1
+    return number
+
+func hostage_snapshot() -> Array:
+    var snapshot:Array=[]
+    for hostage in hostages:snapshot.append({"pos":hostage.node.global_position,"rescued":hostage.rescued,"escort":hostage.escort})
+    return snapshot
+
+func apply_hostage_snapshot(data:Array) -> void:
+    while hostages.size()>data.size():
+        var previous=hostages.pop_back()
+        previous.node.queue_free()
+    for i in range(data.size()):
+        var item=data[i]
+        if i>=hostages.size():hostages.append({"node":create_hostage_node(item.pos),"rescued":false,"escort":0})
+        var hostage=hostages[i]
+        hostage.node.global_position=item.pos
+        hostage.node.visible=not bool(item.rescued)
+        hostage.rescued=bool(item.rescued)
+        hostage.escort=int(item.escort)

@@ -1,0 +1,46 @@
+shader_type spatial;
+render_mode diffuse_burley;
+uniform sampler2D mask_map : filter_linear_mipmap,repeat_disable;
+uniform sampler2D ground_ao : filter_linear_mipmap,repeat_disable;
+uniform sampler2D lawn : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D macro_lawn : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D tarmac : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D pavers : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D lawn_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D road_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D paving_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+varying vec3 world_p;
+void vertex(){world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+void fragment(){
+    vec2 p=world_p.xz;
+    vec2 layout_uv=p/512.0+0.5;
+    vec3 layout_rgb=texture(mask_map,layout_uv).rgb;
+    float shade=texture(ground_ao,layout_uv).r;
+    vec2 u=mat2(vec2(.976,.218),vec2(-.218,.976))*p;
+    vec2 stone_uv=u/3.16;
+    float speckle=texture(tarmac,p*.076).r;
+    vec3 paving=texture(pavers,stone_uv).rgb;
+    float value=dot(paving,vec3(.2126,.7152,.0722));
+    vec3 light=vec3(1.09,1.02,.92)*(.054+value*1.04);
+    vec3 dark=texture(pavers,stone_uv*1.6).rgb*vec3(.64,.69,.78);
+    vec3 road=texture(tarmac,u*.415).rgb;
+    vec3 green=texture(lawn,u*.191).rgb*vec3(.67,1.,.67);
+    green*=.71+texture(macro_lawn,p*.052).g*1.61;
+    vec2 grid=u/vec2(.416,.246);
+    grid.x+=.5*mod(floor(grid.y),2.0);
+    float wear=fract(52.982*fract(dot(floor(grid),vec2(.06711,.00584))));
+    vec2 rim=abs(fract(grid)-.5);
+    float seam=smoothstep(.454,.494,max(rim.x,rim.y));
+    float closeup=1.0-smoothstep(8.,35.,length(VERTEX));
+    light*=mix(1.,(.83+.31*wear)*(1.-.39*seam),closeup);
+    vec3 base=mix(green,light,layout_rgb.r);
+    base=mix(base,dark,layout_rgb.g);
+    base=mix(base,road,layout_rgb.b);
+    ALBEDO=base*(.81+.85*speckle)*(.32+.68*shade);
+    vec3 paved=mix(texture(paving_normal,stone_uv).xyz,texture(paving_normal,stone_uv*1.6).xyz,layout_rgb.g);
+    NORMAL_MAP=mix(mix(texture(lawn_normal,u*.191).xyz,paved,clamp(layout_rgb.g+layout_rgb.r,0.,1.)),texture(road_normal,u*.415).xyz,layout_rgb.b);
+    NORMAL_MAP_DEPTH=.47;
+    ROUGHNESS=clamp(.91-.23*speckle-.052*layout_rgb.g,.62,.94);
+    AO=shade;
+    AO_LIGHT_AFFECT=.31;
+}
