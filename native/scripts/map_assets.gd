@@ -5,11 +5,11 @@ extends RefCounted
 # Load the compiled scene with its own texture references as one request.
 # Never race independent requests for each of its dependent textures.
 const FILES := {
-    "policka": ["prepared/policka.res","visibility/canopy.glb","policka_collision.glb",
+    "policka": ["prepared/policka.res","prepared/policka_canopy.scn","policka_collision.glb",
         "visibility/opaque_walls.tres","architecture/architecture.glb","architecture/district.glb","architecture/shopfront.glb"],
-    "kvetnice": ["kvetnice/kvetnice.glb","prepared/scenery.res","prepared/kvetnice.res",
+    "kvetnice": ["prepared/kvetnice_city.scn","prepared/scenery.res","prepared/kvetnice.res",
         "kvetnice/layout.png","kvetnice/relief.png","kvetnice/contact.png","kvetnice/signs.png","kvetnice/markings.png"],
-    "litomysl": ["litomysl/litomysl.glb","prepared/scenery.res","prepared/litomysl.res",
+    "litomysl": ["prepared/litomysl_city.scn","prepared/scenery.res","prepared/litomysl.res",
         "litomysl/layout.png","litomysl/relief.png","litomysl/contact.png","litomysl/signs.png"],
     "training": []
 }
@@ -23,7 +23,9 @@ func request(path:String)->void:
     if loaded.has(path) or pending.has(path) or failed.has(path):return
     if ResourceLoader.has_cached(path):
         loaded[path]=ResourceLoader.get_cached_ref(path)
-    elif ResourceLoader.load_threaded_request(path)==OK:
+    # Large packed city scenes reference independent textures and buffers.
+    # Let the engine schedule their dependent loads across worker threads.
+    elif ResourceLoader.load_threaded_request(path,"",path.ends_with("_city.scn"))==OK:
         pending[path]=true
     else:
         failed[path]=true

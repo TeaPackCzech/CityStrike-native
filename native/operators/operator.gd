@@ -134,7 +134,7 @@ func light_hands(is_view:bool) -> void:
     # A soft, short-range bounce on the player camera. Only the hands and the local weapon receive it.
     if not is_view:
         if is_instance_valid(view_fill):view_fill.visible=false
-        arms.layers=1
+        if arms.layers!=1: arms.layers=1
         return
     if not is_instance_valid(view_fill):
         view_fill=OmniLight3D.new()
@@ -148,7 +148,7 @@ func light_hands(is_view:bool) -> void:
         actor.camera.add_child(view_fill)
         view_fill.position=Vector3(-.292,.31,-.34)
     view_fill.visible=true
-    arms.layers=1|VIEW_DETAIL
+    if arms.layers!=(1|VIEW_DETAIL): arms.layers=1|VIEW_DETAIL
     var current:Node3D=actor.mount.get_child(0)
     if lit_weapon!=current:
         for m in current.find_children("*","MeshInstance3D",true,false):m.layers|=VIEW_DETAIL
@@ -176,8 +176,11 @@ func advance(dt:float) -> void:
     visual.visible=not scope
     light_hands(is_view and not scope)
     suit.visible=not first
-    arms.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if first else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-    visual.transform=(actor.head.transform*actor.camera.transform).translated_local(Vector3(0,-1.66,0)) if first else Transform3D.IDENTITY
+    # These setters enqueue renderer and transform work even when their value is unchanged.
+    var shadow:=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if first else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    if arms.cast_shadow!=shadow: arms.cast_shadow=shadow
+    var frame:Transform3D=(actor.head.transform*actor.camera.transform).translated_local(Vector3(0,-1.66,0)) if first else Transform3D.IDENTITY
+    if visual.transform!=frame: visual.transform=frame
     var local:Vector3=actor.basis.inverse()*actor.velocity
     var speed:=Vector2(local.x,local.z).length() if actor.alive else 0.0
     if not replica:grounded=actor.is_on_floor() or is_zero_approx(local.y)

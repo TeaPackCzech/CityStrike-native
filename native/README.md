@@ -13,6 +13,8 @@ Otevři [**Spustit-CityStrike.command**](../Spustit-CityStrike.command) v kořen
 | [Květnice · Park Proutnice](../KVETNICE.md) | Bomb, Domination |
 | District Lab · výcvik | Bomb, Záchrana rukojmích |
 
+Ve verzi 0.2.11 mají Polička, Květnice i Litomyšl předem připravené binární 3D scény a kolizní sítě. Importované herní textury mají nejvýše 1920 × 1080 při zachování poměru stran. [Měření načítání a porovnání grafiky 0.2.11](../qa/loading-0211/README.md) zahrnují všechny mapy. Kořenový spouštěč vybírá registrované sestavení enginu 2902.
+
 Ve verzi 0.2.9 má Polička předem připravené materiály i kolizi terénu. Při vstupu do mapy se načítá pouze rozdělená geometrie korun stromů. [Měření verze 0.2.9 a kontrola grafiky](../qa/loading-029/README.md) obsahují také výsledky pro mezipaměť Metal.
 
 Od verze 0.2.8 se hlavní nabídka otevře bez stavby výchozí arény. Hra připravuje data během volby mapy a uchovává už navštívené mapy pro další zápasy. [Časy načítání a porovnání grafiky před úpravou a po ní](../qa/loading-028/README.md) zahrnují obě pořadí map i první spuštění po aktualizaci.
@@ -50,7 +52,7 @@ V **Bomb** si tým vybírá jednoho bota pro zvednutí ztracené bomby nebo zne�
 
 Měření v této části pocházejí z verze 0.2.4. Aktuální společnou verzi s novou AI pro všechny tři režimy otevírá `Spustit-CityStrike.command`. Samostatný spouštěč pro Domination otevírá starší oddělené sestavení.
 
-Spouštěč hry i `tools/run_godot.sh` vyhradí pro proces Godotu adresář `/Volumes/CityStrikeBuild/user-root` na externím disku. Zde zůstává mezipaměť shaderů Godotu. Hlavní spouštěč od 0.2.9 povoluje navíc zápis ovladače Metal pouze do složky `cz.citystrike.game/com.apple.metal` v systémové mezipaměti aktuálního uživatele. Jestliže nelze ověřit bezpečnou cestu k této složce, vypíše upozornění a ponechá původní omezení zápisu. Ostatní spouštěče a editor nadále používají původní pravidla. Profil hráče zůstává v `/Volumes/CityStrikeBuild/settings`.
+Spouštěč hry i `tools/run_godot.sh` vyhradí pro proces Godotu adresář `/Volumes/CityStrikeBuild/user-root` na externím disku. Zde zůstává mezipaměť shaderů Godotu. Původní přímý spouštěč `native/Spustit-CityStrike.command` od 0.2.9 povoluje navíc zápis ovladače Metal pouze do složky `cz.citystrike.game/com.apple.metal` v systémové mezipaměti aktuálního uživatele. Jestliže nelze ověřit bezpečnou cestu k této složce, vypíše upozornění a ponechá původní omezení zápisu. Aktuální kořenový spouštěč s enginem 2902 a editor používají omezení zápisu na externí disky. Profil hráče zůstává v `/Volumes/CityStrikeBuild/settings`.
 
 [Protokol s výsledky, záběry a časy jednotlivých snímků](../qa/native_final_release_verification_024.md) rozlišuje nativní Full HD a FSR 1 na 90 %. Hra ve zkoušených úsecích nedosáhla stabilních 120 FPS. Profil výstupu ponechává stíny, odrazy, detaily vegetace, MSAA 4×, FXAA, SSAO i záři.
 

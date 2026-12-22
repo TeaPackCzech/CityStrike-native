@@ -9,7 +9,16 @@ var waiting_action := ""
 var bindings := {}
 var video_resolution: OptionButton
 var from_pause := false
-var profile_choice:OptionButton
+class QualityPicker extends HBoxContainer:
+    signal item_selected(index:int)
+
+    func choose(index:int) -> void:
+        item_selected.emit(index)
+
+var profile_choice:QualityPicker
+var quality_context:Label
+var scale_slider:HSlider
+var scale_value:Label
 var scaler_choice:OptionButton
 var video_detail:Label
 var video_effects:Label
@@ -25,14 +34,15 @@ func setup(owner_hud) -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     hud.backdrop(self)
     var canvas=hud.frame(self)
-    tag=hud.heading(canvas,"NASTAVENÍ","CITYSTRIKE    /    VIDEO",close)
+    tag=hud.heading(canvas,"NASTAVENÍ","CITYSTRIKE    /    OBRAZ",close)
     hud.mark(canvas)
     var rail=hud.column(hud.panel(canvas,Vector4.ZERO,Vector4(0,125,221,409)),8)
-    for title in ["Video","Audio","Myš a hra","Ovládání"]:
+    for title in ["Obraz","Audio","Myš a hra","Ovládání"]:
         var i:=nav.size()
         var key:Button=hud.button("%02d    %s" % [i+1,title],func():tabs.current_tab=i)
         key.custom_minimum_size.y=58
         key.alignment=HORIZONTAL_ALIGNMENT_LEFT
+        key.set_meta("list_entry",true)
         nav.append(key)
         rail.add_child(key)
     tabs = TabContainer.new()
@@ -41,6 +51,7 @@ func setup(owner_hud) -> void:
     hud.place(tabs,Vector4.ZERO,Vector4(242,125,1017,683))
     tabs.tab_changed.connect(sync_nav)
     var info=hud.column(hud.panel(canvas,Vector4.ZERO,Vector4(1036,125,1298,431)),12)
+    info.get_parent().rotation_degrees=1.2
     sample=TextureRect.new()
     sample.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     sample.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -50,7 +61,7 @@ func setup(owner_hud) -> void:
     info.add_child(hud.label("VÝSTUP",15,hud.ACCENT))
     resolution=hud.label("",29)
     info.add_child(resolution)
-    status=hud.label("",16,hud.AMBER)
+    status=hud.label("",16,hud.ACCENT)
     status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     canvas.add_child(status)
     hud.place(status,Vector4.ZERO,Vector4(0,705,725,780))
@@ -61,12 +72,14 @@ func setup(owner_hud) -> void:
     hud.place(footer,Vector4.ZERO,Vector4(732,716,1294,774))
     footer.add_child(hud.button("Výchozí nastavení",reset_defaults))
     footer.add_child(hud.button("Zrušit",close))
-    footer.add_child(hud.button("Použít   →",apply,true))
+    var apply_button=hud.button("Použít   →",apply,true)
+    apply_button.name="ApplySettings"
+    footer.add_child(apply_button)
     hide()
 
 func sync_nav(i:int):
     if i<0 or i>=nav.size():return
-    tag.text="CITYSTRIKE    /    "+["VIDEO","AUDIO","MYŠ A HRA","OVLÁDÁNÍ"][i]
+    tag.text="CITYSTRIKE    /    "+["OBRAZ","AUDIO","MYŠ A HRA","OVLÁDÁNÍ"][i]
     for j in nav.size():hud.skin.paint(nav[j],j==i)
 
 func open() -> void:
@@ -133,13 +146,14 @@ func choice(parent:VBoxContainer, title:String,key:String,options:Array,ids:Arra
     line.add_child(control)
     return control
 
-func toggle(parent:VBoxContainer, title:String,key:String) -> void:
+func toggle(parent:VBoxContainer, title:String,key:String) -> CheckButton:
     var line=field_row(parent,title)
     var toggle_button := CheckButton.new()
     toggle_button.button_pressed = draft[key]
     toggle_button.toggled.connect(func(on):draft[key]=on)
     if key in game.settings.PROFILE_KEYS: toggle_button.toggled.connect(func(_on):update_profile())
     line.add_child(toggle_button)
+    return toggle_button
 
 func slider(parent:VBoxContainer,title:String,key:String,minimum:float,maximum:float,step:float,format_value:Callable) -> void:
     var line=field_row(parent,title)
@@ -153,6 +167,9 @@ func slider(parent:VBoxContainer,title:String,key:String,minimum:float,maximum:f
     var value_label=hud.label(str(format_value.call(control.value)),17,hud.ACCENT,true)
     value_label.custom_minimum_size.x=84
     line.add_child(value_label)
+    if key=="render_scale":
+        scale_slider=control
+        scale_value=value_label
     control.value_changed.connect(func(value):
         draft[key]=value
         value_label.text=str(format_value.call(value))
@@ -179,73 +196,93 @@ func prepare_120() -> void:
 
 func choose_profile(index:int) -> void:
     if index<0 or index>=game.settings.SCALES.size():return
-    var method:int=draft.upscaler
-    if index>0 and method==game.settings.NATIVE:
-        method=game.settings.METAL
+    var method:int=game.settings.METAL if draft.upscaler==game.settings.NATIVE else draft.upscaler
     if index>0 and not game.settings.supported(method):
-        status.text="Vyber podporovanou metodu zvětšení 3D obrazu."
+        status.text="Vybraná metoda zvětšení není na zařízení dostupná."
         update_profile()
         return
+    # A change in the 3D resolution must not reset AA, shadows or other choices.
     var target:Dictionary=game.settings.profile(index,method)
-    if index==0:
-        draft.merge(target,true)
-    else:
-        draft.upscaler=target.upscaler
-        draft.render_scale=target.render_scale
-    status.text="Profil připravený. Změny potvrď tlačítkem Použít."
-    rebuild()
+    draft.upscaler=target.upscaler
+    draft.render_scale=target.render_scale
+    scale_slider.set_value_no_signal(draft.render_scale)
+    scale_value.text="%d %%" % roundi(draft.render_scale*100)
+    update_profile()
+    status.text="Změnu potvrď tlačítkem Použít."
 
 func update_profile() -> void:
-    var preset:int=game.settings.profile_index(draft)
-    profile_choice.select(preset if preset>=0 else game.settings.PROFILE_NAMES.size())
+    var method:int=game.settings.METAL if draft.upscaler==game.settings.NATIVE else draft.upscaler
+    var supported:bool=game.settings.supported(method)
+    var preset:=-1
+    for i in game.settings.SCALES.size():
+        if is_equal_approx(draft.render_scale,game.settings.SCALES[i]) and (i==0 or draft.upscaler!=game.settings.NATIVE):
+            preset=i
+            break
+    for i in profile_choice.get_child_count():
+        var b:Button=profile_choice.get_child(i)
+        b.disabled=i>0 and not supported
+        hud.skin.paint(b,i==preset)
+    var method_name:="Apple MetalFX Spatial" if method==game.settings.METAL else "AMD FSR 1"
+    quality_context.text=method_name
+    if not supported:quality_context.text+="  ·  nedostupné"
+    elif preset<0:quality_context.text="Vlastní  ·  "+("Bilineární" if draft.upscaler==game.settings.NATIVE else method_name)
     scaler_choice.select(scaler_choice.get_item_index(draft.upscaler))
     var size_px:Vector2i=game.settings.output_size(draft)
     var internal:=Vector2i(Vector2(size_px)*float(draft.render_scale))
     resolution.text="%d × %d" % [size_px.x,size_px.y]
-    video_detail.text="3D   %d × %d     →     Výstup a HUD   %d × %d" % [internal.x,internal.y,size_px.x,size_px.y]
+    video_detail.text="3D   %d × %d    ·    %d %%      →      Výstup a HUD   %d × %d" % [internal.x,internal.y,roundi(draft.render_scale*100),size_px.x,size_px.y]
     var off:PackedStringArray=[]
     for effect in [["shadows","stíny"],["ssao","SSAO"],["glow","záře"],["reflections","zrcadlení vody"]]:
         if not draft[effect[0]]:off.append(effect[1])
     video_effects.text="MSAA %s    ·    FXAA %s    ·    %s" % [["vypnuto","2×","4×"][draft.msaa],"zapnuto" if draft.fxaa else "vypnuto","Všechny efekty prostředí" if off.is_empty() else "Vypnuto — "+", ".join(off)]
-    if draft.render_scale<1.0:video_detail.text+="    ·    Nižší rozlišení scény"
     if not game.settings.supported(draft.upscaler):video_detail.text="Tento upscaler není na zařízení dostupný."
 
 func build_profiles(video:VBoxContainer) -> void:
-    var line=field_row(video,"Rozlišení 3D · profil")
-    if DisplayServer.get_name()!="headless":
-        var fast=hud.button("Připravit pro 120 Hz",prepare_120)
-        fast.name="Prepare120"
-        fast.tooltip_text="Nastaví nejrychlejší monitor a nativní Full HD se všemi efekty. Potvrď tlačítkem Použít."
-        video.add_child(fast)
-    profile_choice=OptionButton.new()
-    profile_choice.custom_minimum_size.x=300
-    for title in game.settings.PROFILE_NAMES:profile_choice.add_item(title)
-    profile_choice.add_item("Vlastní")
-    profile_choice.set_item_disabled(game.settings.PROFILE_NAMES.size(),true)
+    var heading=hud.row(video)
+    var title=hud.label("Kvalita obrazu",22,hud.TEXT)
+    title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    heading.add_child(title)
+    quality_context=hud.label("",16,hud.MUTED)
+    heading.add_child(quality_context)
+    profile_choice=QualityPicker.new()
+    profile_choice.name="ImageQuality"
+    profile_choice.add_theme_constant_override("separation",7)
     profile_choice.item_selected.connect(choose_profile)
-    line.add_child(profile_choice)
-    scaler_choice=choice(video,"Zvětšení 3D obrazu", "upscaler",["Bez / bilineární","Apple MetalFX Spatial","AMD FSR 1"],[game.settings.NATIVE,game.settings.METAL,game.settings.FSR])
-    scaler_choice.custom_minimum_size.x=300
-    for i in scaler_choice.item_count:
-        scaler_choice.set_item_disabled(i,not game.settings.supported(scaler_choice.get_item_id(i)))
-    scaler_choice.item_selected.connect(func(_id):
-        if draft.upscaler!=game.settings.NATIVE and draft.render_scale>=1.0:
-            draft.render_scale=.77
-            rebuild())
+    video.add_child(profile_choice)
+    var hints:=["Plné rozlišení bez zvětšení.","Nejvyšší detail při zvětšení obrazu.","Rovnováha mezi detailem a výkonem.","Nejnižší rozlišení 3D scény pro vyšší výkon."]
+    for caption in ["Nativní","Quality","Balanced","Performance"]:
+        var index:=profile_choice.get_child_count()
+        var b:Button=hud.button(caption,profile_choice.choose.bind(index))
+        b.name="QualityMode%d"%index
+        b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+        b.tooltip_text=hints[index]+"  ·  %d %%" % roundi(game.settings.SCALES[index]*100)
+        profile_choice.add_child(b)
     video_detail=hud.label("",17,hud.ACCENT,true)
-    video_effects=hud.label("",16,hud.MUTED)
+    video_effects=hud.label("",16,hud.MUTED,true)
     video_effects.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     video_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     video.add_child(video_detail)
     video.add_child(video_effects)
+    video.add_child(HSeparator.new())
+    scaler_choice=choice(video,"Metoda zvětšení 3D", "upscaler",["Bez / bilineární","Apple MetalFX Spatial","AMD FSR 1"],[game.settings.NATIVE,game.settings.METAL,game.settings.FSR])
+    for i in scaler_choice.item_count:
+        scaler_choice.set_item_disabled(i,not game.settings.supported(scaler_choice.get_item_id(i)))
+    scaler_choice.item_selected.connect(func(_id):
+        if draft.upscaler!=game.settings.NATIVE and draft.render_scale>=1.0:
+            choose_profile(1))
     update_profile()
 
 func rebuild() -> void:
     var selected = tabs.current_tab
     for child in tabs.get_children(): tabs.remove_child(child);child.queue_free()
     bindings.clear()
-    var video=section("Video")
+    var video=section("Obraz")
     build_profiles(video)
+    var fps_switch=toggle(video,"Zobrazovat FPS","show_fps")
+    fps_switch.name="ShowFPS"
+    var corner=choice(video,"Umístění počítadla FPS","fps_corner",["Vlevo nahoře","Vpravo nahoře","Vlevo dole","Vpravo dole"])
+    corner.name="FPSCorner"
+    corner.tooltip_text="Vybraný roh zůstane uložený i po vypnutí počítadla."
     var monitors:=["Aktuální monitor"]
     if DisplayServer.get_name()!="headless":
         for i in DisplayServer.get_screen_count():
@@ -269,7 +306,11 @@ func rebuild() -> void:
     toggle(video,"Zrcadlení města na hladině","reflections")
     slider(video,"Jas","brightness",.7,1.5,.05,func(v):return "%d %%" % roundi(v*100))
     slider(video,"Zorné pole","fov",65,100,1,func(v):return "%d°" % roundi(v))
-    toggle(video,"Zobrazovat FPS","show_fps")
+    if DisplayServer.get_name()!="headless":
+        var fast=hud.button("Připravit pro 120 Hz",prepare_120)
+        fast.name="Prepare120"
+        fast.tooltip_text="Nastaví nejrychlejší monitor a nativní Full HD se všemi efekty. Potvrď tlačítkem Použít."
+        video.add_child(fast)
     var audio=section("Audio")
     for item in [["Hlavní hlasitost","master"],["Zbraně a prostředí","effects"],["Hudba menu","music"],["Rozhraní","interface"],["Hlasitost spoluhráčů","voice"]]:
         slider(audio,item[0],item[1],0,1,.05,func(v):return "%d %%" % roundi(v*100))

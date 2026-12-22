@@ -16,6 +16,15 @@ var gait:=preload("res://operators/locomotion/gait.gd").new()
 var sk: Skeleton3D
 var bones := {}
 var pose := {}
+var bone_rests:Array[Transform3D]=[]
+var bone_parents:Array[StringName]=[]
+var pose_keys:Array=[]
+var pose_ids:=PackedInt32Array()
+var pose_local_parents:Array[StringName]=[]
+const FINGER_NAMES := [
+    [["Digit0L","Tip0L","End0L"],["Digit1L","Tip1L","End1L"],["Digit2L","Tip2L","End2L"],["Digit3L","Tip3L","End3L"]],
+    [["Digit0R","Tip0R","End0R"],["Digit1R","Tip1R","End1R"],["Digit2R","Tip2R","End2R"],["Digit3R","Tip3R","End3R"]]
+]
 var time := 0.0
 var cycle := 0.0
 var motion := 0.0
@@ -63,8 +72,17 @@ var tools := {} # animated Grip and Support sockets provided by the weapon, if p
 
 func bind(skeleton: Skeleton3D) -> void:
     sk = skeleton
+    bones.clear()
+    pose_keys.clear()
+    pose_ids.clear()
+    pose_local_parents.clear()
+    bone_rests.resize(sk.get_bone_count())
+    bone_parents.resize(sk.get_bone_count())
     for i in sk.get_bone_count():
         bones[sk.get_bone_name(i)] = i
+        bone_rests[i] = sk.get_bone_rest(i)
+        var parent := sk.get_bone_parent(i)
+        bone_parents[i] = sk.get_bone_name(parent) if parent >= 0 else &""
     for label in ["Pelvis", "Chest", "Neck", "Head", "ArmL", "ArmR", "HandL", "HandR", "BootL", "BootR", "Weapon", "Magazine"]:
         assert(bones.has(label), label)
 
@@ -81,12 +99,21 @@ static func gate(t: float, a: float, b: float, c: float, d: float) -> float:
     return smoothstep(a,b,t) * (1.0 - smoothstep(c,d,t))
 
 func commit() -> void:
-    for label in pose:
-        var i: int = bones[label]
-        var parent := sk.get_bone_parent(i)
-        var tr: Transform3D = pose[label]
-        if parent >= 0:
-            var owner_frame: Transform3D = pose[sk.get_bone_name(parent)]
+    if pose_keys.size()!=pose.size():
+        pose_keys=pose.keys()
+        pose_ids.resize(pose_keys.size())
+        pose_local_parents.resize(pose_keys.size())
+        for slot in pose_keys.size():
+            var i: int=bones[pose_keys[slot]]
+            pose_ids[slot]=i
+            pose_local_parents[slot]=bone_parents[i]
+    for slot in pose_keys.size():
+        var i:int=pose_ids[slot]
+        var label=pose_keys[slot]
+        var parent_label:=pose_local_parents[slot]
+        var tr:Transform3D=pose[label]
+        if not parent_label.is_empty():
+            var owner_frame:Transform3D=pose[parent_label]
             tr = owner_frame.inverse() * tr
         sk.set_bone_pose_position(i, tr.origin)
         sk.set_bone_pose_rotation(i, tr.basis.get_rotation_quaternion().normalized())
@@ -120,8 +147,8 @@ func limb(s: int, shoulder: Vector3, end: Transform3D, pole: Vector3, leg: bool)
     var proximal := ("Thigh" if leg else "Arm") + key
     var distal := ("Shin" if leg else "Forearm") + key
     var tip := ("Boot" if leg else "Hand") + key
-    var v1 := sk.get_bone_rest(bones[distal]).origin
-    var v2 := sk.get_bone_rest(bones[tip]).origin
+    var v1:Vector3=bone_rests[bones[distal]].origin
+    var v2:Vector3=bone_rests[bones[tip]].origin
     var a := v1.length()
     var b := v2.length()
     var path := end.origin - shoulder
@@ -717,10 +744,11 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
     elif kind=="grenade":opening=maxf(opening,toss)
     else:opening=maxf(opening,.65*sin(PI*bolt_hand))
     var wrist:Transform3D=pose["Palm"+key]
+    var names:Array=FINGER_NAMES[1 if s>0 else 0]
     for j in 4:
-        var digit:="Digit"+str(j)+key
-        var mid:="Tip"+str(j)+key
-        var end:="End"+str(j)+key
+        var digit:String=names[j][0]
+        var mid:String=names[j][1]
+        var end:String=names[j][2]
         var f:=opening*(1.-.122*j)
         var a:=.0
         var b:=.0
@@ -817,10 +845,10 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
                 a+=wrap[j]*curl
                 if j==3:tilt+=(.0258 if weapon=="deagle" else (.0485 if weapon=="usp" else .0678))*curl
         # Flex around the proximal, middle and terminal knuckle independently.
-        var q:Transform3D=wrist*sk.get_bone_rest(bones[digit])
+        var q:Transform3D=wrist*bone_rests[bones[digit]]
         pose[digit]=q*Transform3D(ry(s*(a-.43*f))*rx(tilt+.062*(1.5-j)*f),Vector3.ZERO)
-        pose[mid]=pose[digit]*sk.get_bone_rest(bones[mid])*Transform3D(ry(s*(b-.82*f)),Vector3.ZERO)
-        pose[end]=pose[mid]*sk.get_bone_rest(bones[end])*Transform3D(ry(s*(c-.57*f)),Vector3.ZERO)
+        pose[mid]=pose[digit]*bone_rests[bones[mid]]*Transform3D(ry(s*(b-.82*f)),Vector3.ZERO)
+        pose[end]=pose[mid]*bone_rests[bones[end]]*Transform3D(ry(s*(c-.57*f)),Vector3.ZERO)
     var thumb:="Thumb"+key
     var pad:="ThumbTip"+key
     var oppose:=.0
@@ -862,13 +890,13 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
         if weapon=="usp":final=Vector2(.826,-.574)
         if weapon=="deagle":final=Vector2(.659,-.631)
         bend=bend.lerp(final,rack_hand)
-    pose[thumb]=wrist*sk.get_bone_rest(bones[thumb])*Transform3D(ry(bend.x)*rz(bend.y),Vector3.ZERO)
+    pose[thumb]=wrist*bone_rests[bones[thumb]]*Transform3D(ry(bend.x)*rz(bend.y),Vector3.ZERO)
     if s<0 and weapon=="deagle":
         pose[thumb].origin+=wrist.basis*Vector3(-.005,.002,-.002)*(1.-maxf(rack_hand,mag_hand))
     if s>0 and weapon=="deagle":pose[thumb].origin+=wrist.basis*Vector3(0,-.002,.005)
     if s>0 and weapon in ["ak47","awp"]:
         pose[thumb].origin+=wrist.basis*Vector3(.0,-.018 if weapon=="ak47" else -.012,.001)*(1.-bolt_hand)
-    pose[pad]=pose[thumb]*sk.get_bone_rest(bones[pad])*Transform3D(ry(distal-s*.36*opening),Vector3.ZERO)
+    pose[pad]=pose[thumb]*bone_rests[bones[pad]]*Transform3D(ry(distal-s*.36*opening),Vector3.ZERO)
 
 # Apply the gait once per weapon update. All sockets inherit the same weighted motion.
 func carriage(node:Node3D,clip:String,t:float,aim:float) -> void:

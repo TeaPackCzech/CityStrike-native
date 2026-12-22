@@ -1,16 +1,16 @@
 extends CanvasLayer
 
-const Prulom = preload("res://scripts/prulom.gd")
+const Otisk = preload("res://scripts/otisk.gd")
 # Keep the saved/network identifiers independent of the order of the four tabs.
 const MAP_IDS := ["policka","training","litomysl","kvetnice"]
 const MAP_TABS := [0,2,3,1]
-const INK = Prulom.BLACK
-const PANEL = Prulom.PLATE
-const TEXT = Prulom.WHITE
-const MUTED = Prulom.GREY
-const ACCENT = Prulom.GOLD
-const AMBER = Prulom.GOLD
-var skin := Prulom.new()
+const INK = Otisk.INK
+const PANEL = Otisk.PAPER
+const TEXT = Otisk.INK
+const MUTED = Otisk.MUTED
+const ACCENT = Otisk.RED
+const PAPER = Otisk.PAPER
+var skin := Otisk.new()
 var home_index:=0
 var setup_view:Control
 var lan_view:Control
@@ -143,15 +143,17 @@ func configure(controller) -> void:
     ui_audio.bus="Interface"
     ui_audio.stream=load("res://assets/ui_click.wav")
     add_child(ui_audio)
-    fps_text=label("",16,ACCENT)
+    fps_text=label("",14,PAPER,true)
+    fps_text.name="FPSCounter"
+    fps_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    fps_text.add_theme_font_override("font",skin.mono)
+    fps_text.add_theme_stylebox_override("normal",skin.box(INK,INK,4,0))
     root.add_child(fps_text)
-    fps_text.position=Vector2(31,261)
-    fps_text.add_theme_stylebox_override("normal",skin.box(INK,Color.TRANSPARENT,6,2))
     apply_preferences()
     show_menu()
 
-func style(background:Color,border:Color=Prulom.LINE) -> StyleBoxFlat:
-    return skin.box(background,border)
+func style(background:Color,border:Color=Otisk.LINE) -> StyleBoxFlat:
+    return skin.sheet() if background==PAPER else skin.box(background,border)
 
 func label(text: String, size: int = 20, color: Color = TEXT, centered: bool = false) -> Label:
     var l := Label.new()
@@ -172,7 +174,7 @@ func button(text: String, callback: Callable, strong: bool = false) -> Button:
     if strong:
         b.text=text.to_upper()
         b.add_theme_font_override("font",skin.heavy)
-        b.add_theme_font_size_override("font_size",24)
+        b.add_theme_font_size_override("font_size",21)
     b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
     b.focus_mode=Control.FOCUS_NONE
     b.pressed.connect(func():
@@ -225,7 +227,7 @@ func place(node:Control,a:Vector4,r:Vector4):
     node.offset_bottom=r.w
 
 func backdrop(parent:Control,opacity:float=.77):
-    skin.picture(parent,Prulom.ART)
+    skin.picture(parent,Otisk.ART)
     skin.shade(parent,opacity)
 
 func heading(parent:Control,title:String,tag:String,back:Callable) -> Label:
@@ -239,7 +241,7 @@ func heading(parent:Control,title:String,tag:String,back:Callable) -> Label:
     small.add_theme_font_override("font",skin.mono)
     parent.add_child(small)
     small.position=Vector2(161,1)
-    var large:=label(title,52)
+    var large:=label(title,47)
     parent.add_child(large)
     large.position=Vector2(160,16)
     return small
@@ -249,7 +251,7 @@ func frame(parent:Control) -> Control:
 
 func mark(parent:Control):
     var badge:=block(parent,Vector4.ZERO,Vector4(1240,14,1296,70))
-    badge.draw.connect(func():skin.crest(badge,Vector2(28,0),5))
+    badge.draw.connect(func():skin.crest(badge,Vector2(28,5),5.5))
 
 func select_home(i:int):
     home_index=posmod(i,5)
@@ -259,7 +261,7 @@ func entry(title:String,cb:Callable):
     var i:=main_actions.get_child_count()
     var b:=button("",cb)
     b.accessibility_name=title
-    b.custom_minimum_size=Vector2(416,66)
+    b.custom_minimum_size=Vector2(430,63)
     for k in ["normal","hover","pressed","disabled","focus"]:
         b.add_theme_stylebox_override(k,StyleBoxEmpty.new())
     b.mouse_entered.connect(func():select_home(i))
@@ -284,36 +286,31 @@ func _unhandled_input(event:InputEvent):
 
 func build_menu() -> void:
     menu=full_control()
-    skin.picture(menu,Prulom.ART)
-    home_view=block(menu,Vector4(.065,.5,.065,.5),Vector4(0,-354,580,358))
-    var logo:=block(home_view,Vector4.ZERO,Vector4(0,0,570,195))
+    skin.picture(menu,Otisk.ART)
+    home_view=block(menu,Vector4(.068,.5,.068,.5),Vector4(0,-377,475,377))
+    var logo:=block(home_view,Vector4.ZERO,Vector4(0,0,464,387))
     logo.draw.connect(func():skin.logo(logo))
     main_actions=VBoxContainer.new()
     home_view.add_child(main_actions)
-    main_actions.position=Vector2(0,250)
-    main_actions.add_theme_constant_override("separation",7)
+    main_actions.position=Vector2(0,413)
+    main_actions.add_theme_constant_override("separation",0)
     entry("NOVÁ HRA",func():show_setup(false))
     entry("HRA PO SÍTI",show_connection)
     entry("NASTAVENÍ",open_settings)
     entry("O HŘE",func():credits_panel.show())
     entry("UKONČIT HRU",quit_game)
-    var where:=label("",15,TEXT)
-    where.add_theme_font_override("font",skin.mono)
-    home_view.add_child(where)
-    where.position=Vector2(0,692)
-    var version:=label("V"+str(ProjectSettings.get_setting("application/config/version")),16)
-    version.add_theme_font_override("font",skin.mono)
-    menu.add_child(version)
-    place(version,Vector4(1,.5,1,.5),Vector4(-145,338,-25,360))
+    var version:=block(menu,Vector4(1,1,1,1),Vector4(-257,-87,-50,-46))
+    version.rotation_degrees=-3.0
+    version.draw.connect(func():skin.edition(version))
     setup_view=block(menu,Vector4(0,0,1,1),Vector4.ZERO)
-    skin.shade(setup_view,.76)
+    skin.shade(setup_view,.82)
     var canvas:=frame(setup_view)
     setup_title=heading(canvas,"NOVÁ HRA","MÍSTNÍ ZÁPAS",func():
         if selected_online:show_connection()
         else:show_main_actions())
     mark(canvas)
     var p=panel(canvas,Vector4.ZERO,Vector4(0,125,754,778))
-    p.add_theme_stylebox_override("panel",skin.box(PANEL,Prulom.LINE,24,24))
+    p.add_theme_stylebox_override("panel",skin.sheet(24,24))
     match_setup=column(p,14)
     map_select=OptionButton.new()
     map_select.add_item("Polička · Palackého náměstí")
@@ -344,14 +341,14 @@ func build_menu() -> void:
     var map_names:=PackedStringArray()
     for i in MAP_TABS:
         map_names.append(map_select.get_item_text(i).get_slice(" · ",0))
-    where.text="◆   "+"   /   ".join(map_names).to_upper()
     segments(match_setup,map_select,Array(map_names),MAP_TABS)
     var photo:=Control.new()
     photo.custom_minimum_size.y=176
     match_setup.add_child(photo)
     map_photo=skin.picture(photo,null)
+    skin.print_photo(map_photo)
     var caption:=panel(photo,Vector4(0,1,1,1),Vector4(0,-42,0,0),Color("0a0b0dcc"))
-    map_place=label("",17)
+    map_place=label("",17,PAPER)
     caption.add_child(map_place)
     segments(match_setup,mode_select,["Bomb","Záchrana rukojmích","Domination"])
     mode_hint=label("",16,MUTED)
@@ -398,7 +395,8 @@ func build_menu() -> void:
         game.prefetch_selection())
     difficulty.item_selected.connect(func(_i):update_setup())
     operator_card=panel(canvas,Vector4.ZERO,Vector4(780,125,1298,778))
-    operator_card.add_theme_stylebox_override("panel",skin.box(PANEL,Prulom.LINE,24,24))
+    operator_card.add_theme_stylebox_override("panel",skin.sheet(24,24))
+    operator_card.rotation_degrees=.85
     var info=column(operator_card,14)
     segments(info,team_select,["Policie","Teroristé","Divák"])
     portrait=Control.new()
@@ -407,15 +405,16 @@ func build_menu() -> void:
     portrait.draw.connect(func():
         var s:=portrait.size
         if team_select.selected==2:
-            portrait.draw_rect(Rect2(Vector2.ZERO,s),Color("292826"))
+            portrait.draw_rect(Rect2(Vector2.ZERO,s),Color("e4cbaa"))
             portrait.draw_arc(s*.5-Vector2(0,32),46,0,TAU,64,ACCENT,3,true)
             portrait.draw_circle(s*.5-Vector2(0,32),19,ACCENT)
             portrait.draw_string(skin.body,Vector2(0,s.y*.5+58),"←   Přepínání hráčů   →",HORIZONTAL_ALIGNMENT_CENTER,s.x,19,TEXT)
             return
-        portrait.draw_rect(Rect2(Vector2.ZERO,s),Color("292826"))
-        portrait.draw_colored_polygon(PackedVector2Array([s*Vector2(.5,.09),s*Vector2(.8,.19),s*Vector2(.8,.51),s*Vector2(.5,.88),s*Vector2(.2,.51),s*Vector2(.2,.19)]),Color("574429")))
+        portrait.draw_rect(Rect2(Vector2.ZERO,s),Color("e4cbaa"))
+        portrait.draw_circle(s*.5,minf(s.x,s.y)*.413,Otisk.VERMILION,true,-1,true))
     operator_preview=preload("res://scripts/operator_preview.gd").new()
     portrait.add_child(operator_preview)
+    skin.print_photo(operator_preview)
     portrait.clip_contents=true
     place(operator_preview,Vector4(0,0,1,1),Vector4(-111,0,111,285))
     operator_select.item_selected.connect(func(_i):update_operator_preview())
@@ -429,7 +428,7 @@ func build_menu() -> void:
         var x:=10 if direction<0 else 408
         place(arrow,Vector4(0,.5,0,.5),Vector4(x,-25,x+50,25))
     var names:=panel(portrait,Vector4(0,1,1,1),Vector4(0,-72,0,0),Color("0b0c0dd9"))
-    operator_name=label("",31,TEXT)
+    operator_name=label("",31,PAPER)
     names.add_child(operator_name)
     for i in MAP_TABS:
         if "--"+MAP_IDS[i] in OS.get_cmdline_user_args():
@@ -450,12 +449,12 @@ func build_menu() -> void:
         game.host_session(selected_map(),int(team_size.value),selected_team(),selected_mode()),true)
     info.add_child(host_button)
     lan_view=block(menu,Vector4(0,0,1,1),Vector4.ZERO)
-    skin.shade(lan_view,.66)
+    skin.shade(lan_view,.80)
     var lan=frame(lan_view)
     heading(lan,"HRA PO SÍTI","CITYSTRIKE    /    LAN",show_main_actions)
     mark(lan)
     var net=panel(lan,Vector4.ZERO,Vector4(0,145,630,594))
-    net.add_theme_stylebox_override("panel",skin.box(PANEL,Prulom.LINE,32,28))
+    net.add_theme_stylebox_override("panel",skin.sheet(32,28))
     connection_setup=column(net,20)
     connection_setup.add_child(label("MÍSTNÍ SÍŤ    /    UDP %d" % game.PORT,17,ACCENT))
     connection_setup.add_child(button("Vytvořit LAN server",func():show_setup(true),true))
@@ -464,8 +463,10 @@ func build_menu() -> void:
     connection_setup.add_child(address)
     join_button=button("Připojit",func():game.join_session(address.text));connection_setup.add_child(join_button)
     connection_setup.add_child(button("Zpět",show_main_actions))
-    menu_status=label("",15,AMBER,true)
+    menu_status=label("",15,ACCENT,true)
     menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    menu_status.add_theme_stylebox_override("normal",skin.box(PAPER,INK,10,5))
+    menu_status.visible=false
     menu.add_child(menu_status)
     place(menu_status,Vector4(.5,1,.5,1),Vector4(-380,-39,380,-10))
     loading_view=full_control()
@@ -524,8 +525,8 @@ func update_setup():
             var b:Button=choices[field][i]
             b.disabled=field.is_item_disabled(i)
             skin.paint(b,field.selected==i)
-    map_place.text=Prulom.PLACES[map_select.selected]
-    map_photo.texture=load("res://assets/prulom/"+Prulom.MAPS[map_select.selected])
+    map_place.text=Otisk.PLACES[map_select.selected]
+    map_photo.texture=load("res://assets/prulom/"+Otisk.MAPS[map_select.selected])
     mode_hint.text=["Útočníci pokládají bombu na A nebo B. Obránci mají obě místa ubránit.","Policie evakuuje rukojmí. Útočníci se jí v tom snaží zabránit.","Získej %d bodů nebo drž všech pět vlajek 10 sekund." % preload("res://scripts/domination/control.gd").LIMIT][mode_select.selected]
     fuse_row.visible=mode_select.selected==0
 
@@ -646,7 +647,16 @@ func preview_audio(draft:Dictionary) -> void:
 
 func apply_preferences() -> void:
     var prefs=game.settings.values
-    if is_instance_valid(fps_text):fps_text.visible=prefs.show_fps
+    if is_instance_valid(fps_text):
+        # The top of the radar and kill feed leave 22 logical pixels clear.
+        var right:bool=prefs.fps_corner in [1,3]
+        var bottom:bool=prefs.fps_corner>=2
+        var x:=1.0 if right else 0.0
+        var y:=1.0 if bottom else 0.0
+        var left:=-94 if right else 8
+        var top:=-21 if bottom else 3
+        place(fps_text,Vector4(x,y,x,y),Vector4(left,top,left+86,top+18))
+        fps_text.visible=prefs.show_fps
     if is_instance_valid(shop_help):shop_help.text="%s · mířidla / zoom AWP     %s · tlumič     %s · režim střelby     %s · přebít     %s · prohlédnout" % [game.settings.action_text("aim"),game.settings.action_text("suppressor"),game.settings.action_text("fire_mode"),game.settings.action_text("reload"),game.settings.action_text("inspect")]
     if is_instance_valid(shop_footer):shop_footer.text="%s zavřít · %s odhodit" % [game.settings.action_text("shop"),game.settings.action_text("drop")]
     if is_instance_valid(buy_hint):buy_hint.text=game.settings.action_text("shop") + "  NÁKUP"
@@ -656,11 +666,12 @@ func apply_preferences() -> void:
         crosshair.scale=Vector2.ONE*prefs.crosshair_size
 
 func _process(_delta:float) -> void:
+    if menu.visible:
+        menu_status.visible=not menu_status.text.is_empty()
     if menu.visible and notice_left>0:
         notice_left-=_delta
         if notice_left<=0:menu_status.text=""
     if is_instance_valid(fps_text) and fps_text.visible:
-        fps_text.position=Vector2(31,261) if ingame.visible and not paused and not deployment.visible else Vector2(8,6)
         fps_text.text="%d FPS" % Engine.get_frames_per_second()
 
 func selected_map() -> String:
@@ -684,11 +695,11 @@ func set_loading(value: bool) -> void:
 func draw_vitals():
     var actor=game.view_actor()
     if not actor:return
-    stats.draw_rect(Rect2(0,0,5,stats.size.y),ACCENT)
+
     for i in 2:
         var value:float=actor.health if i==0 else actor.armor
         for j in 10:
-            stats.draw_rect(Rect2(21+131*i+10*j,77,9,4),ACCENT if value>10*j else Prulom.LINE)
+            stats.draw_rect(Rect2(21+131*i+10*j,77,9,4),Otisk.VERMILION if value>10*j else Color("deceb9"))
     if actor.has_helmet:
         stats.draw_string(skin.mono,Vector2(266,28),"H",HORIZONTAL_ALIGNMENT_LEFT,-1,15,ACCENT)
 
@@ -703,33 +714,36 @@ func build_hud() -> void:
     radar.game=game
     radar.position=Vector2(31,28)
     radar.size=Vector2(191,191)
+    radar.rotation_degrees=-1.6
     radar.clip_contents=true
     radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ingame.add_child(radar)
     radar_caption=label("",15,TEXT,true)
-    radar_caption.add_theme_stylebox_override("normal",skin.box(INK,Color.TRANSPARENT,3,7))
+    radar_caption.add_theme_stylebox_override("normal",skin.sheet(3,7))
     ingame.add_child(radar_caption)
     place(radar_caption,Vector4.ZERO,Vector4(31,224,222,256))
     var top=panel(ingame,Vector4(.5,0,.5,0),Vector4(-209,23,209,82))
     top_panel=top
-    top.add_theme_stylebox_override("panel",skin.box(Color("0a0c10ee"),Color.TRANSPARENT,19,4))
+    top.rotation_degrees=-.7
+    top.add_theme_stylebox_override("panel",skin.sheet(19,4))
     top.draw.connect(func():
+        top.draw_rect(Rect2(144,0,130,top.size.y),INK)
         for i in 2:
-            var color:=Prulom.BLUE if i==0 else Prulom.RED
-            top.draw_rect(Rect2(i*277,0,141,4),color)
+            var color:=Otisk.BLUE if i==0 else Otisk.RED
+
             var x:int=i*277+70-team_total[i]*5
             for j in team_total[i]:
-                top.draw_rect(Rect2(x+j*10,53,8,4),color if j<last_alive[i] else Color("524e4b")))
+                top.draw_rect(Rect2(x+j*10,53,8,4),color if j<last_alive[i] else Color("dcc6af")))
     var line=row(top,8)
     line.alignment=BoxContainer.ALIGNMENT_CENTER
-    score=label("",36,Prulom.BLUE,true)
-    clock_text=label("02:00",34,ACCENT,true)
-    score_red=label("",36,Prulom.RED,true)
+    score=label("",36,Otisk.BLUE,true)
+    clock_text=label("02:00",34,PAPER,true)
+    score_red=label("",36,Otisk.RED,true)
     for l in [score,clock_text,score_red]:
         l.add_theme_font_override("font",skin.display)
         l.size_flags_horizontal=Control.SIZE_EXPAND_FILL
         line.add_child(l)
-    phase_text=label("",15,AMBER,true)
+    phase_text=label("",15,PAPER,true)
     ingame.add_child(phase_text)
     phase_text.add_theme_stylebox_override("normal",skin.box(INK,Color.TRANSPARENT,14,4))
     phase_text.add_theme_font_override("font",skin.mono)
@@ -740,7 +754,8 @@ func build_hud() -> void:
     buy_hint.add_theme_stylebox_override("normal",skin.box(PANEL))
     place(buy_hint,Vector4(0,1,0,1),Vector4(196,-175,326,-137))
     stats=panel(ingame,Vector4(0,1,0,1),Vector4(31,-126,322,-32))
-    stats.add_theme_stylebox_override("panel",skin.box(Color("090a0dea"),Color.TRANSPARENT,17,5))
+    stats.rotation_degrees=-1.6
+    stats.add_theme_stylebox_override("panel",skin.sheet(17,5))
     var hp=row(stats,12)
     var plus:=label("+",45,ACCENT,true)
     hp.add_child(plus)
@@ -758,27 +773,24 @@ func build_hud() -> void:
         l.add_theme_font_override("font",skin.display)
         l.custom_minimum_size.x=78
     stats.draw.connect(draw_vitals)
-    credit_text=label("",19,ACCENT,true)
+    credit_text=label("",19,PAPER,true)
     credit_text.add_theme_font_override("font",skin.mono)
-    credit_text.add_theme_stylebox_override("normal",skin.box(Color("090a0dea"),Color.TRANSPARENT,10,5))
+    credit_text.add_theme_stylebox_override("normal",skin.box(INK,Color.TRANSPARENT,10,5))
     ingame.add_child(credit_text)
     place(credit_text,Vector4(0,1,0,1),Vector4(31,-175,182,-137))
     var right=panel(ingame,Vector4(1,1,1,1),Vector4(-290,-137,-31,-32))
-    var plate:=skin.box(Color("090a0dea"),ACCENT,20,7)
-    plate.border_width_left=0
-    plate.border_width_top=0
-    plate.border_width_bottom=0
-    plate.border_width_right=5
-    right.add_theme_stylebox_override("panel",plate)
+    right.rotation_degrees=1.5
+    right.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+    right.add_theme_stylebox_override("panel",skin.sheet(20,7))
     var rbox=column(right,1)
-    equipped_text=label("",17,ACCENT,true)
+    equipped_text=label("",17,INK,true)
     rbox.add_child(equipped_text)
     knife_controls=label("",16,TEXT,true)
     knife_controls.hide()
     rbox.add_child(knife_controls)
     var rounds:=row(rbox,11)
     rounds.alignment=BoxContainer.ALIGNMENT_CENTER
-    ammo_text=label("",49,TEXT,true)
+    ammo_text=label("",49,Otisk.RED,true)
     ammo_text.add_theme_font_override("font",skin.display)
     rounds.add_child(ammo_text)
     ammo_reserve=label("",26,TEXT)
@@ -790,17 +802,17 @@ func build_hud() -> void:
         for i in 3:
             var x:=5+i*11
             bullets.draw_polyline(PackedVector2Array([Vector2(x,40),Vector2(x,25),Vector2(x+3,20),Vector2(x+6,25),Vector2(x+6,40),Vector2(x,40)]),ACCENT,1.5,true))
-    var center=panel(ingame,Vector4(0.5,1,0.5,1),Vector4(-155,-109,155,-32),Color("090a0de6"))
+    var center=panel(ingame,Vector4(0.5,1,0.5,1),Vector4(-155,-109,155,-32),PANEL)
     center.grow_horizontal=Control.GROW_DIRECTION_BOTH
     center.grow_vertical=Control.GROW_DIRECTION_BEGIN
     var cbox=column(center,4)
     cbox.alignment=BoxContainer.ALIGNMENT_CENTER
-    bomb_prompt=label("",18,AMBER,true);cbox.add_child(bomb_prompt)
+    bomb_prompt=label("",18,ACCENT,true);cbox.add_child(bomb_prompt)
     objective_detail=label("",15,TEXT,true)
     cbox.add_child(objective_detail)
     objective_bar=ProgressBar.new();objective_bar.max_value=1.0;objective_bar.show_percentage=false;objective_bar.custom_minimum_size.y=9;cbox.add_child(objective_bar)
     var base := StyleBoxFlat.new()
-    base.bg_color=Color("2e414a")
+    base.bg_color=Otisk.WASH
     var fill_style := StyleBoxFlat.new()
     fill_style.bg_color=ACCENT
     objective_bar.add_theme_stylebox_override("background",base)
@@ -839,7 +851,7 @@ func build_hud() -> void:
     ingame.add_child(deployment)
     deployment.setup(self)
     result_view=panel(ingame,Vector4(.5,.32,.5,.32),Vector4(-357,-78,357,78))
-    result_view.add_theme_stylebox_override("panel",skin.box(Color("0b0c0eed"),ACCENT,20,14))
+    result_view.add_theme_stylebox_override("panel",skin.sheet(20,14))
     var outcome:=column(result_view,3)
     outcome.alignment=BoxContainer.ALIGNMENT_CENTER
     result_title=label("",46,ACCENT,true)
@@ -847,7 +859,7 @@ func build_hud() -> void:
     result_reason=label("",18,TEXT,true)
     outcome.add_child(result_reason)
     result_view.hide()
-    voice_panel=panel(ingame,Vector4.ZERO,Vector4(31,294,295,330),Color("090a0dea"))
+    voice_panel=panel(ingame,Vector4.ZERO,Vector4(31,294,295,330),PANEL)
     voice_panel.custom_minimum_size.x=264
     voice_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
     var voice_lines:=column(voice_panel,5)
@@ -860,14 +872,14 @@ func build_hud() -> void:
     voice_lines.add_child(voice_names)
     voice_panel.hide()
     score_panel=panel(ingame,Vector4(.5,.5,.5,.5),Vector4(-590,-288,590,288))
-    score_panel.add_theme_stylebox_override("panel",skin.box(Color("101114f9"),Prulom.LINE,30,20))
+    score_panel.add_theme_stylebox_override("panel",skin.sheet(30,20))
     var board:=column(score_panel,15)
     board.add_child(label("TABULKA ZÁPASU",38))
     var teams:=row(board,26)
     for i in 2:
         var side:=column(teams,6)
         side.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-        var title:=label("",26,Prulom.BLUE if i==0 else Prulom.RED)
+        var title:=label("",26,Otisk.BLUE if i==0 else Otisk.RED)
         side.add_child(title)
         team_titles.append(title)
         var rows:=VBoxContainer.new()
@@ -896,7 +908,7 @@ func update_voice() -> void:
         status="TÝMOVÝ HLAS  ·  VYPNUTO"
     elif not game.voice.microphone_notice.is_empty():
         status=game.voice.microphone_notice
-        color=AMBER
+        color=ACCENT
     elif game.voice.microphone_active:
         status="VYSÍLÁM TÝMU" if game.voice.sending else "ČEKÁM NA MIKROFON"
         color=ACCENT
@@ -938,7 +950,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 void fragment() {
-    COLOR = vec4(mix(textureLod(scene, SCREEN_UV, 3.2).rgb, vec3(0.026,0.031,0.041), 0.64), 1.0);
+    COLOR = vec4(mix(textureLod(scene, SCREEN_UV, 3.2).rgb, vec3(0.977,0.913,0.8), 0.74), 1.0);
 }
 """
     dim.material=blur
@@ -956,6 +968,7 @@ void fragment() {
         b.alignment=HORIZONTAL_ALIGNMENT_LEFT
         b.add_theme_font_size_override("font_size",16)
         b.custom_minimum_size.y=57
+        b.set_meta("list_entry",true)
         categories.add_child(b)
         category_keys[category]=b
     var items:=panel(canvas,Vector4.ZERO,Vector4(295,122,683,677))
@@ -967,7 +980,8 @@ void fragment() {
     shop_list.add_theme_constant_override("separation",7)
     scroll.add_child(shop_list)
     var detail:=panel(canvas,Vector4.ZERO,Vector4(700,122,1298,677))
-    detail.add_theme_stylebox_override("panel",skin.box(PANEL,Prulom.LINE,25,22))
+    detail.add_theme_stylebox_override("panel",skin.sheet(25,22))
+    detail.rotation_degrees=-.75
     shop_detail=column(detail,10)
     var footer:=HBoxContainer.new()
     canvas.add_child(footer)
@@ -1001,6 +1015,7 @@ func select_category(category:String) -> void:
         if str(item.category)!=category:continue
         var line=row(shop_list,4)
         var pick:=button(str(item.name),func():inspect_item(id))
+        pick.set_meta("list_entry",true)
         pick.alignment=HORIZONTAL_ALIGNMENT_LEFT
         pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
         pick.add_theme_font_size_override("font_size",16)
@@ -1037,15 +1052,16 @@ func inspect_item(id:String):
     shop_detail.add_child(label(str(item.name).to_upper(),38))
     var wall:=PanelContainer.new()
     wall.size_flags_vertical=Control.SIZE_EXPAND_FILL
-    wall.add_theme_stylebox_override("panel",skin.box(Color("292a29")))
+    wall.add_theme_stylebox_override("panel",skin.box(Otisk.WASH))
     shop_detail.add_child(wall)
     wall.draw.connect(func():
-        for x in range(0,int(wall.size.x),36):wall.draw_line(Vector2(x,0),Vector2(x,wall.size.y),Color("ffffff15"))
-        for y in range(0,int(wall.size.y),36):wall.draw_line(Vector2(0,y),Vector2(wall.size.x,y),Color("ffffff15")))
+        wall.draw_circle(wall.size*.5,minf(wall.size.x,wall.size.y)*.44,Otisk.VERMILION,true,-1,true)
+        for x in range(0,int(wall.size.x),36):wall.draw_line(Vector2(x,0),Vector2(x,wall.size.y),Color("1c171428"))
+        for y in range(0,int(wall.size.y),36):wall.draw_line(Vector2(0,y),Vector2(wall.size.x,y),Color("1c171428")))
     if item.has("model"):
         add_shop_preview(wall,item.model)
     else:
-        var glyph:=label({"primary_ammo":"▰ ▰ ▰","secondary_ammo":"▰ ▰","armor":"◇","helmet":"◈","nightvision":"◉ ◉","kit":"⊕"}.get(id,"+"),72,ACCENT,true)
+        var glyph:=label({"primary_ammo":"▰ ▰ ▰","secondary_ammo":"▰ ▰","armor":"◇","helmet":"◈","nightvision":"◉ ◉","kit":"⊕"}.get(id,"+"),72,INK,true)
         wall.add_child(glyph)
     if item.has("reload"):
         var specs:=row(shop_detail,12)
@@ -1168,8 +1184,9 @@ func add_shop_preview(content:Container,model:String) -> void:
 
 func build_pause() -> void:
     pause_panel=full_control()
-    var dark:=ColorRect.new();dark.color=Color("070809bf");pause_panel.add_child(dark);dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var dark:=ColorRect.new();dark.color=Color("19130fc0");pause_panel.add_child(dark);dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var p=panel(pause_panel,Vector4(.5,.5,.5,.5),Vector4(-240,-225,240,225))
+    p.rotation_degrees=-1
     var c=column(p,19);c.alignment=BoxContainer.ALIGNMENT_CENTER;c.add_child(label("PAUZA",48,TEXT,true));c.add_child(button("Pokračovat",func():toggle_pause(),true));c.add_child(button("Nastavení",open_settings));c.add_child(button("Ukončit zápas",func():game.leave_session()));c.add_child(button("Ukončit hru",quit_game))
     pause_panel.hide()
 
@@ -1177,7 +1194,7 @@ func show_game() -> void:
     var dom:bool = game.domination != null
     if is_instance_valid(game.arena):
         var i:=MAP_IDS.find(game.arena.map_id)
-        radar_caption.text=Prulom.PLACES[i] if i>=0 else game.arena.map_title
+        radar_caption.text=Otisk.PLACES[i] if i>=0 else game.arena.map_title
     stats.queue_redraw()
     deployment.hide()
     deployment.state=null
@@ -1273,7 +1290,7 @@ func update_game(delta:float) -> void:
             stats.set_meta("helmet",actor.has_helmet)
             health_text.text=hp
             armor_text.text=armor
-            health_text.add_theme_color_override("font_color",TEXT if actor.health>25 else Color("ff7158"))
+            health_text.add_theme_color_override("font_color",TEXT if actor.health>25 else Otisk.RED)
             stats.queue_redraw()
         credit_text.text="%d cr" % actor.credits
         var item=game.equipment.get(actor.equipped,{})
@@ -1366,7 +1383,7 @@ func objective_hud(actor:CityActor, state:Dictionary, phase:int) -> void:
     var site:int = game.arena.site_at(actor.global_position)
     var kit_time:float = game.config.kit_defuse_time if actor.has_kit else game.config.defuse_time
     var kit := "Se sadou" if actor.has_kit else "Bez sady"
-    var tint := CityArena.ARMED if planted else AMBER
+    var tint := Otisk.RED if planted else INK
     markers.visible = bomb_mode and live and not using and not actor.handling.scoped()
     if markers.visible:
         markers.state = state
@@ -1378,7 +1395,7 @@ func objective_hud(actor:CityActor, state:Dictionary, phase:int) -> void:
         var winners := ["Remíza","","Obránci vítězí","Útočníci vítězí"]
         bomb_prompt.text = winners[int(state.winner)].to_upper()
         objective_detail.text = state.reason
-        tint = ACCENT if actor.team==int(state.winner) else AMBER
+        tint = Otisk.BLUE if actor.team==int(state.winner) else Otisk.RED
     elif phase == CityRules.Phase.WAITING:
         bomb_prompt.text = "Čeká se na druhý tým"
     elif not actor.alive:
@@ -1391,7 +1408,7 @@ func objective_hud(actor:CityActor, state:Dictionary, phase:int) -> void:
         bomb_prompt.text = ("ZNEŠKODŇOVÁNÍ" if planted else "POKLÁDÁNÍ") + "   /   %.1f s" % remaining
         tint = ACCENT
         if planted and remaining>=float(state.remaining):
-            tint = CityArena.ARMED
+            tint = Otisk.RED
             objective_detail.text = "Do výbuchu zbývá příliš málo času"
         else:
             objective_detail.text = (kit + "  ·  " if planted else "")+"Drž tlačítko a zůstaň stát"
@@ -1420,7 +1437,7 @@ func objective_hud(actor:CityActor, state:Dictionary, phase:int) -> void:
         objective_detail.text = "Stiskni %s pro sebrání" % use_key if distance<=float(game.config.pickup_radius) else "Dojdi k bombě a seber ji"
     elif has_bomb:
         if site>=0:
-            tint = CityArena.SITE_COLORS[site]
+            tint = [Otisk.RED,Otisk.BLUE][site]
             bomb_prompt.text = "MÍSTO %s   /   Polož bombu" % "AB"[site]
             var key:String = game.settings.action_text("fire") if actor.equipped=="bomb" else use_key
             objective_detail.text = "Zastav se a drž %s  ·  %.0f s" % [held_button(key),game.config.plant_time]
@@ -1434,7 +1451,7 @@ func objective_hud(actor:CityActor, state:Dictionary, phase:int) -> void:
         if carrier: objective_detail.text = "%s  ·  %d m" % [carrier.display_name,roundi(actor.global_position.distance_to(carrier.global_position))]
     objective_detail.visible = not objective_detail.text.is_empty()
     bomb_prompt.add_theme_color_override("font_color",tint)
-    clock_text.add_theme_color_override("font_color",CityArena.ARMED if planted else ACCENT)
+    clock_text.add_theme_color_override("font_color",Color("ff8569") if planted else PAPER)
     if planted: phase_text.text = "BOMBA  %s   /   DO VÝBUCHU" % "AB"[int(state.bomb_site)]
 
 func held_button(key:String) -> String:

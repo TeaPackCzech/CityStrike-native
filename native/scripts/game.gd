@@ -35,6 +35,7 @@ var skip_preview := false
 var assets:=preload("res://scripts/map_assets.gd").new()
 var cached_arenas:Dictionary[String,CityArena]={}
 var prepared_draws:Dictionary={}
+var prepared_match_draws:Dictionary={}
 var prefetched_equipment:=false
 var selection_revision:=0
 var cache_limit:=3
@@ -248,6 +249,12 @@ func warm_shot_materials()->void:
     if not prepared_draws.has(msaa):
         prepare_draws()
         prepared_draws[msaa]=true
+    if is_instance_valid(arena) and DisplayServer.get_name()!="headless":
+        var vp:=get_viewport()
+        var key:=[arena.map_id,msaa,vp.screen_space_aa,vp.scaling_3d_mode,vp.scaling_3d_scale,arena.environment.ssao_enabled,arena.environment.glow_enabled,arena.light.shadow_enabled]
+        if not prepared_match_draws.has(key):
+            prepare_match_shot_materials()
+            prepared_match_draws[key]=true
 
 # Compile the actual line, muzzle and brass draw variants on an isolated
 # target while the level loads. Nothing is spawned into the match.
@@ -266,6 +273,46 @@ func prepare_draws() -> void:
     var light:=OmniLight3D.new()
     scratch.add_child(light)
     prepare_shot_meshes(scratch,camera.position)
+    RenderingServer.frame_post_draw.connect(scratch.queue_free,CONNECT_ONE_SHOT)
+
+# Warm the actual Forward+ arena target, including the first muzzle light.
+# The menu's generic material warmup has no arena environment or sunlight.
+func prepare_match_shot_materials() -> void:
+    var vp:=get_viewport()
+    var scratch:=SubViewport.new()
+    scratch.name="PrepareMatchShotMaterials"
+    scratch.size=Vector2i(vp.get_texture().get_size())
+    scratch.world_3d=World3D.new()
+    scratch.msaa_3d=vp.msaa_3d
+    scratch.screen_space_aa=vp.screen_space_aa
+    scratch.scaling_3d_mode=vp.scaling_3d_mode
+    scratch.scaling_3d_scale=vp.scaling_3d_scale
+    scratch.render_target_update_mode=SubViewport.UPDATE_ONCE
+    add_child(scratch)
+    var camera:=Camera3D.new()
+    camera.position=Vector3(0,1.1,4.0)
+    camera.environment=arena.environment
+    scratch.add_child(camera)
+    camera.current=true
+    scratch.add_child(arena.light.duplicate())
+    for position in [camera.position+Vector3(0,0,-.2),Vector3(0,1.1,.35)]:
+        var flash:=OmniLight3D.new()
+        flash.light_color=Color("ffb365")
+        flash.light_energy=2.2
+        flash.omni_range=1.6
+        flash.position=position
+        scratch.add_child(flash)
+    for i in [0,2]:
+        var suit=OperatorAssets.scene_for(OperatorAssets.ROSTER[i]).instantiate()
+        scratch.add_child(suit)
+        suit.position=Vector3(-.6 if i==0 else .6,0,0)
+        suit.get_node("AnimationPlayer").active=false
+    for id in CityModels.ANIMATED:
+        var weapon=CityModels.weapon_scene(id).instantiate()
+        scratch.add_child(weapon)
+        weapon.position=Vector3(0,1.1,0)
+    prepare_shot_meshes(scratch,camera.position)
+    print("CITY_WARM_MATCH_EFFECTS ",arena.map_id," ",scratch.msaa_3d," ",scratch.size)
     RenderingServer.frame_post_draw.connect(scratch.queue_free,CONNECT_ONE_SHOT)
 
 # The first shot may be visible in either the main or the reflected view.

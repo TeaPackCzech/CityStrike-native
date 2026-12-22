@@ -11,6 +11,7 @@ fi
 "$project/tools/run_godot.sh" --headless --script res://tools/bake_policka.gd
 mkdir -p "$build/release"
 "$project/tools/run_godot.sh" --headless --export-release 'macOS ARM64' "$build/release/CityStrike.app"
+python3 -B "$project/tools/check_texture_limits.py" "$build/release/CityStrike.app/Contents/Resources/CityStrike.pck"
 file "$build/release/CityStrike.app/Contents/MacOS/CityStrike"
 codesign --verify --deep --strict "$build/release/CityStrike.app"
 if [ -d "$build/CityStrike.app" ]; then

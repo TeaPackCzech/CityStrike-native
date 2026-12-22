@@ -3,7 +3,7 @@ extends RefCounted
 # Must be called after the original materials and render flags are bound.
 # The static source is untouched, so disabling the hook is enough for an A/B test.
 static func install(scene: Node3D) -> void:
-    var packed := load("res://maps/visibility/canopy.glb") as PackedScene
+    var packed := load("res://maps/prepared/policka_canopy.scn") as PackedScene
     var cells := packed.instantiate() as Node3D
     var originals: Dictionary = {}
     var count := 0

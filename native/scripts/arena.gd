@@ -5,6 +5,11 @@ var map_id := "policka"
 var map_title := "Polička · Palackého náměstí"
 var navigation := AStar3D.new()
 var navigation_cells:Dictionary={}
+# The parked arena retains immutable static geometry and its AStar graph.
+# Limit the route cache so repeated matches do not grow it indefinitely.
+const NAVIGATION_CACHE_LIMIT:=256
+var site_connectors:Dictionary[Vector3,int]={}
+var navigation_paths:Dictionary[Vector2i,PackedVector3Array]={}
 const RADAR_TILE:=16.0
 var radar_segments:Dictionary[Vector2i,PackedVector2Array]={}
 var navigation_capsule:=CapsuleShape3D.new()
@@ -131,6 +136,8 @@ func finalize() -> bool:
     navigation_capsule.height=1.80
     navigation.reserve_space(raw_points.size())
     navigation_cells.clear()
+    site_connectors.clear()
+    navigation_paths.clear()
     radar_segments.clear()
     for i in range(raw_points.size()):
         var p = raw_points[i]
@@ -309,10 +316,23 @@ func path_between(origin: Vector3, target: Vector3) -> PackedVector3Array:
         return PackedVector3Array([target])
     if origin.distance_to(target)<5.0 and walk_connector_clear(origin,target):return PackedVector3Array([target])
     var a=closest_reachable_point(origin)
-    var b=closest_reachable_point(target)
+    var b:int
+    # Site goals use the same static collision layers for every operator.
+    if site_connectors.has(target):
+        b=site_connectors[target]
+    else:
+        b=closest_reachable_point(target)
+        if b>=0 and sites.has(target): site_connectors[target]=b
     if a<0 or b<0:return PackedVector3Array()
-    var path=navigation.get_point_path(a,b)
-    if path.is_empty():return path
+    var key:=Vector2i(a,b)
+    var path:PackedVector3Array
+    if navigation_paths.has(key):
+        path=navigation_paths[key].duplicate()
+    else:
+        path=navigation.get_point_path(a,b)
+        if path.is_empty():return path
+        if navigation_paths.size()>=NAVIGATION_CACHE_LIMIT: navigation_paths.clear()
+        navigation_paths[key]=path.duplicate()
     # Remove the first node only if the real player's capsule can go directly
     # to the next one. This avoids walking backwards or cutting a wall corner.
     if path.size()>1 and walk_connector_clear(origin,path[1]):path.remove_at(0)

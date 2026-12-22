@@ -11,7 +11,14 @@ func _initialize() -> void:
 
 func run() -> void:
     var scene:Node3D=load("res://maps/render/policka_render.glb").instantiate()
-    var chunks:Node3D=load("res://maps/visibility/canopy.glb").instantiate()
+    var canopy:PackedScene=load("res://maps/visibility/canopy.glb")
+    var chunks:Node3D=canopy.instantiate()
+    if ResourceSaver.save(canopy,"res://maps/prepared/policka_canopy.scn")!=OK:
+        push_error("Could not save uncompressed canopy")
+        scene.free()
+        chunks.free()
+        quit(1)
+        return
     var result:=prepare(scene,chunks)
     scene.free()
     chunks.free()
@@ -86,7 +93,7 @@ func prepare(scene:Node3D, chunks:Node3D) -> bool:
     terrain.set_meta("prepared_collision",collider)
     scene.scene_file_path=""
     var packed:=PackedScene.new()
-    if packed.pack(scene)!=OK or ResourceSaver.save(packed,OUTPUT,ResourceSaver.FLAG_COMPRESS)!=OK:
+    if packed.pack(scene)!=OK or ResourceSaver.save(packed,OUTPUT)!=OK:
         push_error("Could not save "+OUTPUT)
         return false
     for dependency in ResourceLoader.get_dependencies(OUTPUT):

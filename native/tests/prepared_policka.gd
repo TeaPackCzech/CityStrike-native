@@ -72,6 +72,16 @@ func run()->void:
     var cells:=canopy.find_children("Cell_*","MeshInstance3D",true,false)
     for cell in cells:names["ART_mesh_"+String(cell.name).get_slice("_",1)]=true
     check(cells.size()==96 and names.size()==11,"canopy split")
+    var fast_canopy:Node=load("res://maps/prepared/policka_canopy.scn").instantiate()
+    var fast_cells:=fast_canopy.find_children("Cell_*","MeshInstance3D",true,false)
+    check(fast_cells.size()==cells.size(),"fast canopy count")
+    for original in cells:
+        var fast:=fast_canopy.find_child(str(original.name),true,false) as MeshInstance3D
+        check(fast!=null,"missing canopy cell "+str(original.name))
+        if fast:
+            check(original.transform==fast.transform,str(original.name)+" transform")
+            geometry(original.mesh,fast.mesh,str(original.name))
+    fast_canopy.free()
     var all:=0
     var terrain:=false
     for record in report.records:

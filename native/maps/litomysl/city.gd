@@ -7,7 +7,7 @@ const PATH = "res://maps/litomysl/"
 # contact shadows and the instance transforms are specific to this city.
 static func configure(arena) -> void:
     Art.setup_environment(arena)
-    var city:Node3D = load(PATH+"litomysl.glb").instantiate()
+    var city:Node3D = load("res://maps/prepared/litomysl_city.scn").instantiate()
     var scenery:Resource=load("res://maps/prepared/scenery.res")
     var tiles:Resource=load("res://maps/prepared/litomysl.res")
     var library:Dictionary=scenery.get_meta("meshes")
@@ -43,10 +43,10 @@ static func configure(arena) -> void:
     for part in city.find_children("*","MeshInstance3D",true,false):
         var key := str(part.name).get_slice("_",0)
         if key=="COLLISION":
-            arena.mesh_collider(part,1)
+            arena.mesh_collider(part,1,part.get_meta("prepared_collision"))
             part.hide()
             continue
-        if key=="ground": arena.mesh_collider(part,4)
+        if key=="ground": arena.mesh_collider(part,4,part.get_meta("prepared_collision"))
         part.material_override = surfaces[key]
         part.lod_bias = 2.0
     var batches:Dictionary=tiles.get_meta("groups")

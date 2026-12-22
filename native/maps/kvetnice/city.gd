@@ -10,7 +10,7 @@ const MATERIALS := {
 
 static func configure(arena:CityArena) -> void:
     Art.setup_environment(arena)
-    var city:Node3D = load(DIR+"kvetnice.glb").instantiate()
+    var city:Node3D = load("res://maps/prepared/kvetnice_city.scn").instantiate()
     city.name = "Kvetnice"
     # Copy references, never change the shared Polička meshes or their materials.
     var scenery:Resource=load("res://maps/prepared/scenery.res")
@@ -56,10 +56,10 @@ static func configure(arena:CityArena) -> void:
     for part in city.find_children("*","MeshInstance3D",true,false):
         var key := str(part.name).get_slice("_",0)
         if key in ["COLLISION","boundary"]:
-            arena.mesh_collider(part,8 if key=="boundary" else 1)
+            arena.mesh_collider(part,8 if key=="boundary" else 1,part.get_meta("prepared_collision"))
             part.hide()
             continue
-        if key in ["ground","walk"]: arena.mesh_collider(part,4)
+        if key in ["ground","walk"]: arena.mesh_collider(part,4,part.get_meta("prepared_collision"))
         part.material_override = surfaces[key]
         part.lod_bias = 2.5
         if key=="lake":

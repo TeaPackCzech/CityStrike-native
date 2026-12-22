@@ -13,7 +13,9 @@ func save_asset(name:String,data:Dictionary)->void:
     var resource:=Resource.new()
     for key in data:resource.set_meta(key,data[key])
     var dest:=OUT+name+".res"
-    if ResourceSaver.save(resource,dest,ResourceSaver.FLAG_COMPRESS)!=OK:
+    # Dense instance buffers and meshes are saved in their native binary format.
+    # This avoids thousands of small decompression operations during map loading.
+    if ResourceSaver.save(resource,dest)!=OK:
         failed=true
         push_error("Could not save "+dest)
         return
@@ -50,9 +52,33 @@ func bake_tiles(id:String)->void:
                 groups[tile][2].append_array(matrix)
     save_asset(id,{"groups":groups,"counts":counts})
 
+func bake_city_scene(id:String)->void:
+    var scene:Node3D=load("res://maps/"+id+"/"+id+".glb").instantiate()
+    for part in scene.find_children("*","MeshInstance3D",true,false):
+        var key:=str(part.name).get_slice("_",0)
+        if key in ["COLLISION","boundary","ground","walk"] and part.mesh:
+            var shape:ConcavePolygonShape3D=part.mesh.create_trimesh_shape()
+            if not shape:
+                failed=true
+                push_error("Could not prepare collider "+id+"/"+str(part.name))
+                continue
+            shape.backface_collision=true
+            part.set_meta("prepared_collision",shape)
+    scene.scene_file_path=""
+    var packed:=PackedScene.new()
+    var dest:=OUT+id+"_city.scn"
+    if packed.pack(scene)!=OK or ResourceSaver.save(packed,dest)!=OK:
+        failed=true
+        push_error("Could not prepare "+id)
+    else:
+        print("Baked ",dest," ",FileAccess.open(dest,FileAccess.READ).get_length()," B")
+    scene.free()
+
 func run()->void:
     DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-    for id in ["litomysl","kvetnice"]:bake_tiles(id)
+    for id in ["litomysl","kvetnice"]:
+        bake_tiles(id)
+        bake_city_scene(id)
     var scene:Node=load("res://maps/render/policka_render.glb").instantiate()
     var sources:Dictionary={}
     var meshes:Dictionary={}

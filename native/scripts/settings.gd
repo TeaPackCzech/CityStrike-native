@@ -75,7 +75,7 @@ func defaults() -> Dictionary:
         controls[key] = {"type": entry[2] if entry.size() > 2 else "key", "code": int(entry[1])}
     return {"monitor":0, "window_mode":0, "resolution":2, "vsync":false, "fps_limit":120,
         "render_scale":1.0, "upscaler":NATIVE, "ssao":true, "glow":true, "reflections":true, "msaa":2, "fxaa":true, "shadows":true, "brightness":1.0,
-        "fov":78.0, "show_fps":false, "master":0.8, "effects":0.85, "music":0.35,
+        "fov":78.0, "show_fps":false, "fps_corner":0, "master":0.8, "effects":0.85, "music":0.35,
         "interface":0.7, "voice":0.85, "voice_enabled":true, "voice_gain":1.0,
         "sensitivity":1.0, "invert_y":false, "crosshair_size":1.0,
         "crosshair_color":0, "player_name":"Hráč", "bindings":controls}
@@ -97,6 +97,7 @@ func validated(raw: Dictionary) -> Dictionary:
     out.window_mode = clampi(out.window_mode, 0, 2)
     out.resolution = clampi(out.resolution, 0, RESOLUTIONS.size()-1)
     out.fps_limit = clampi(out.fps_limit, 0, 240)
+    out.fps_corner = clampi(out.fps_corner, 0, 3)
     out.msaa = clampi(out.msaa, 0, 2)
     out.render_scale = clampf(out.render_scale,.5,1.0)
     if out.upscaler not in [NATIVE,FSR,METAL] or out.render_scale>=1.0: out.upscaler=NATIVE
