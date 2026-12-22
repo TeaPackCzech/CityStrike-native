@@ -4,7 +4,7 @@ Zdrojový projekt CityStrike pro vývoj herního serveru na druhém PC. Obsahuje
 
 ## Převzetí projektu
 
-Na druhém PC mít Git a Git LFS, přihlásit se k GitHub účtu s přístupem k soukromému repozitáři a spustit:
+Na druhém PC mít Git a Git LFS a spustit následující příkazy. Repozitář je veřejný.
 
 ```sh
 git lfs install
