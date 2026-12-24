@@ -5,12 +5,14 @@ const MODELS := ["glock", "usp", "deagle", "ak47", "m4a1", "awp"]
 const LOCK := ["Attach", "Detach", "BurstOn", "BurstOff", "Draw", "Holster"]
 const SHOTS := ["Fire", "FireLast", "FireSuppressed", "Burst"]
 const SOUNDS := {
-    "Draw": [[0.32,"rack"]],
-    "Reload": [[0.18,"out"],[0.63,"in"]],
-    "ReloadEmpty": [[0.18,"out"],[0.63,"in"],[0.77,"rack"]],
-    "Attach": [[0.35,"in"],[0.42,"thread"],[0.59,"thread"],[0.74,"thread"]],
-    "Detach": [[0.2,"thread"],[0.36,"thread"],[0.51,"thread"],[0.63,"out"]],
-    "BurstOn": [[0.42,"switch"]], "BurstOff": [[0.41,"switch"]],
+    "Draw": [[0.10,"draw"],[0.42,"rack"]],
+    "Holster": [[0.16,"holster"]],
+    "Reload": [[0.16,"release"],[0.26,"out"],[0.65,"in"]],
+    "ReloadEmpty": [[0.16,"release"],[0.26,"out"],[0.65,"in"]],
+    "Attach": [[0.34,"in"],[0.42,"thread"],[0.59,"thread"],[0.74,"thread"]],
+    "Detach": [[0.20,"thread"],[0.36,"thread"],[0.51,"thread"],[0.68,"out"]],
+    "BurstOn": [[0.48,"switch"]], "BurstOff": [[0.48,"switch"]],
+    "Inspect": [[0.18,"inspect"],[0.62,"inspect"],[0.91,"draw"]],
     "Dry": [[0.05,"dry"]]
 }
 var actor
@@ -43,7 +45,7 @@ var support_home:=Transform3D.IDENTITY
 var standby := 0.0
 var queued_slot := ""
 var replica := false
-static var sounds:Dictionary[String,AudioStream]={}
+const Audio = preload("res://weapons/tactical_audio.gd")
 
 # Immutable geometry shared by all shots. Only transform, light and lifetime
 # belong to an individual effect, including overlapping network events.
@@ -84,9 +86,7 @@ static func prepare_effects() -> void:
 
 static func prepare_sounds() -> void:
     prepare_effects()
-    for id in MODELS + ["m4a1_quiet", "usp_quiet", "rack", "out", "in", "thread", "switch", "dry", "zoom"]:
-        if not sounds.has(id):
-            sounds[id] = load("res://weapons/audio/" + id + ".wav")
+    Audio.prepare()
 
 func _init(owner_actor) -> void:
     actor = owner_actor
@@ -110,7 +110,7 @@ func bursting() -> bool:
     return actor.equipped in ["burst","economy_rifle"] and bool(state().get("burst",false))
 
 func busy() -> bool:
-    return action in LOCK or burst_remaining>0 or (kind=="awp" and action in SHOTS)
+    return (active() and action in LOCK) or burst_remaining>0 or (kind=="awp" and action in SHOTS)
 
 func reset() -> void:
     zoom=0
@@ -138,7 +138,9 @@ func bind(id:String) -> void:
     actor.mount.rotation=Vector3(0.02,-0.02,-0.035)
     actor.third_mount.position=Vector3(0.22,1.22,-0.33)
     actor.third_mount.rotation=Vector3.ZERO
-    if not active(): return
+    if not active():
+        play("Draw",0.30)
+        return
     world.scale=Vector3.ONE
     view_player=view.get_node("AnimationPlayer")
     world_player=world.get_node("AnimationPlayer")
@@ -167,7 +169,7 @@ func make_hand_targets() -> void:
     right_grip.add_child(index_finger)
 
 func play(clip:String,seconds:float=0.0) -> void:
-    if not active(): return
+    if not active() and seconds<=0.0: return
     serial+=1
     elapsed=0.0
     action=clip
@@ -191,6 +193,7 @@ func press_alt() -> void:
     if busy() or actor.reload_left>0 or actor.fire_cooldown>0: return
     if actor.equipped=="economy_rifle":
         state()["burst"] = not bursting()
+        sound("switch")
         actor.fire_cooldown = 0.20
         return
     match kind:
@@ -205,7 +208,7 @@ func press_alt() -> void:
             standby=0.0
 
 func tick(delta:float,command:Dictionary,enabled:bool) -> void:
-    if active(): advance(delta)
+    if not action.is_empty(): advance(delta)
     var right:=enabled and bool(command.get("aim",false))
     var suppressor:=enabled and bool(command.get("suppressor",false))
     var fire_mode:=enabled and bool(command.get("fire_mode",false))
@@ -218,7 +221,10 @@ func tick(delta:float,command:Dictionary,enabled:bool) -> void:
     if active() and enabled and command.get("inspect",false) and not busy() and actor.reload_left<=0.0 and action!="Inspect":
         zoom=0
         play("Inspect")
+    var was_aiming := aim_held
     aim_held=enabled and firearm() and kind!="awp" and (right or bool(command.get("sight",false)))
+    if aim_held != was_aiming and kind!="awp":
+        sound("aim")
     if aim_held and action=="Inspect":action=""
     blend(delta)
     present()
@@ -233,12 +239,22 @@ func advance(delta:float) -> void:
     var start:=elapsed/duration
     elapsed+=delta
     var t:=elapsed/duration
-    for cue in SOUNDS.get(action,[]):
-        if start<cue[0] and t>=cue[0]: sound(cue[1])
+    if not replica:
+        for cue in SOUNDS.get(action,[]):
+            if start<cue[0] and t>=cue[0]:
+                if cue[1]=="rack" and (kind=="awp" or not firearm()): continue
+                sound(cue[1])
+        if actor.equipped in ["marksman","light_sniper","scatter"] and action in SHOTS:
+            if start<0.30 and t>=0.30: sound("bolt_open")
+            if start<0.60 and t>=0.60: sound("bolt_close")
+        if action in ["Reload","ReloadEmpty"]:
+            if kind=="awp":
+                if start<0.72 and t>=0.72: sound("bolt_open")
+                if start<0.87 and t>=0.87: sound("bolt_close")
+            elif action=="ReloadEmpty" or kind=="ak47" or not active():
+                if start<0.78 and t>=0.78: sound("rack")
     if kind=="awp" and action in SHOTS and start<0.33 and t>=0.33:
-        sound("rack")
         eject()
-    if action=="Reload" and kind in ["ak47","awp"] and start<0.76 and t>=0.76: sound("rack")
     if t<1.0: return
     var finished:=action
     action=""
@@ -257,7 +273,7 @@ func advance(delta:float) -> void:
 func reload_begin(empty:bool,seconds:float) -> void:
     zoom=0
     resume_zoom=0
-    if active(): play("ReloadEmpty" if empty else "Reload",seconds)
+    play("ReloadEmpty" if empty else "Reload",seconds)
 
 func trigger(down:bool,fresh:bool,automatic:bool) -> bool:
     if busy() and burst_remaining==0: return false
@@ -274,7 +290,12 @@ func fired(last:bool) -> void:
         else: burst_remaining-=1
         var interval:float = actor.equipment[actor.equipped].burst_interval if burst_remaining>0 else 0.32
         actor.fire_cooldown = interval - (actor.cadence_overrun if next_round else 0.0)
-    if not active(): return
+    if not active():
+        if firearm():
+            sound("shot")
+            if actor.equipped in ["light_sniper","scatter"]:
+                play("Fire",60.0/float(actor.equipment[actor.equipped].rpm))
+        return
     if not next_round or last:
         play("FireLast" if last else ("Burst" if bursting() else ("FireSuppressed" if silenced() else "Fire")))
     discharge()
@@ -352,23 +373,11 @@ func muzzle() -> Vector3:
     return tip.to_global(Vector3.FORWARD*((0.154 if short_gun() else 0.181) if silenced() else 0.0))
 
 func sound(id:String) -> void:
-    if not actor.is_inside_tree() or not actor.alive: return
-    if not sounds.has(id): sounds[id]=load("res://weapons/audio/"+id+".wav")
-    var p:=AudioStreamPlayer3D.new()
-    p.bus="Effects"
-    p.stream=sounds[id]
-    p.unit_size=5.0
-    p.max_distance=38.0 if id.ends_with("_quiet") else 105.0
-    p.volume_db=-18.0 if id.ends_with("_quiet") else (-9.0 if id in MODELS else -19.0)
-    p.pitch_scale=randf_range(0.97,1.035)
-    actor.add_child(p)
-    p.position=Vector3(0,1.45,-0.5)
-    p.finished.connect(p.queue_free)
-    p.play()
+    if not replica: actor.emit_audio(id)
 
-func discharge() -> void:
+func discharge(play_sound:bool=true) -> void:
     actor.body.advance(0.0)
-    sound(kind+("_quiet" if silenced() else ""))
+    if play_sound: sound("suppressed" if silenced() else "shot")
     if kind!="awp": eject()
     if silenced():return
     var pose:=view_pose if actor.local_view else world_pose

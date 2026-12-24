@@ -19,7 +19,8 @@ var profile_choice:QualityPicker
 var quality_context:Label
 var scale_slider:HSlider
 var scale_value:Label
-var scaler_choice:OptionButton
+var scaler_buttons:Dictionary={}
+var preferred_scaler:int
 var video_detail:Label
 var video_effects:Label
 
@@ -86,6 +87,7 @@ func open() -> void:
     from_pause = game.active
     waiting_action = ""
     draft = game.settings.values.duplicate(true)
+    preferred_scaler = game.settings.METAL if draft.upscaler==game.settings.NATIVE else draft.upscaler
     status.text = ""
     rebuild()
     show()
@@ -98,6 +100,7 @@ func close() -> void:
 
 func reset_defaults() -> void:
     draft = game.settings.defaults()
+    preferred_scaler = game.settings.METAL
     rebuild()
     status.text = "Výchozí hodnoty připraveny. Potvrď tlačítkem Použít."
 
@@ -142,7 +145,7 @@ func choice(parent:VBoxContainer, title:String,key:String,options:Array,ids:Arra
     if ids.is_empty(): control.select(int(draft[key]))
     else: control.select(ids.find(int(draft[key])))
     control.item_selected.connect(func(id): draft[key] = control.get_item_id(id))
-    if key in game.settings.PROFILE_KEYS or key in ["resolution","window_mode","monitor"]: control.item_selected.connect(func(_index):update_profile())
+    if key in game.settings.PROFILE_KEYS or key in ["resolution","window_mode","monitor","fps_limit"]: control.item_selected.connect(func(_index):update_profile())
     line.add_child(control)
     return control
 
@@ -151,7 +154,7 @@ func toggle(parent:VBoxContainer, title:String,key:String) -> CheckButton:
     var toggle_button := CheckButton.new()
     toggle_button.button_pressed = draft[key]
     toggle_button.toggled.connect(func(on):draft[key]=on)
-    if key in game.settings.PROFILE_KEYS: toggle_button.toggled.connect(func(_on):update_profile())
+    if key in game.settings.PROFILE_KEYS or key=="vsync": toggle_button.toggled.connect(func(_on):update_profile())
     line.add_child(toggle_button)
     return toggle_button
 
@@ -196,7 +199,7 @@ func prepare_120() -> void:
 
 func choose_profile(index:int) -> void:
     if index<0 or index>=game.settings.SCALES.size():return
-    var method:int=game.settings.METAL if draft.upscaler==game.settings.NATIVE else draft.upscaler
+    var method:int=preferred_scaler if draft.upscaler==game.settings.NATIVE else draft.upscaler
     if index>0 and not game.settings.supported(method):
         status.text="Vybraná metoda zvětšení není na zařízení dostupná."
         update_profile()
@@ -210,8 +213,19 @@ func choose_profile(index:int) -> void:
     update_profile()
     status.text="Změnu potvrď tlačítkem Použít."
 
+func choose_scaler(method:int) -> void:
+    if not game.settings.supported(method):return
+    if method!=game.settings.NATIVE:
+        preferred_scaler=method
+    draft.upscaler=method
+    if method!=game.settings.NATIVE and draft.render_scale>=1.0:
+        choose_profile(1)
+    else:
+        update_profile()
+        status.text="Změnu potvrď tlačítkem Použít."
+
 func update_profile() -> void:
-    var method:int=game.settings.METAL if draft.upscaler==game.settings.NATIVE else draft.upscaler
+    var method:int=preferred_scaler if draft.upscaler==game.settings.NATIVE else draft.upscaler
     var supported:bool=game.settings.supported(method)
     var preset:=-1
     for i in game.settings.SCALES.size():
@@ -222,15 +236,25 @@ func update_profile() -> void:
         var b:Button=profile_choice.get_child(i)
         b.disabled=i>0 and not supported
         hud.skin.paint(b,i==preset)
-    var method_name:="Apple MetalFX Spatial" if method==game.settings.METAL else "AMD FSR 1"
+    var method_name:String={game.settings.METAL:"Apple MetalFX Spatial",game.settings.FSR:"AMD FSR 1",game.settings.FSR2:"AMD FSR 2.2"}.get(draft.upscaler,"")
+    if draft.upscaler==game.settings.NATIVE:
+        method_name="Bez upscalingu" if draft.render_scale>=1.0 else "Bilineární"
     quality_context.text=method_name
-    if not supported:quality_context.text+="  ·  nedostupné"
-    elif preset<0:quality_context.text="Vlastní  ·  "+("Bilineární" if draft.upscaler==game.settings.NATIVE else method_name)
-    scaler_choice.select(scaler_choice.get_item_index(draft.upscaler))
+    if preset<0:quality_context.text="Vlastní  ·  "+method_name
+    if not game.settings.supported(draft.upscaler):quality_context.text+="  ·  nedostupné"
+    for id in scaler_buttons:
+        hud.skin.paint(scaler_buttons[id],id==draft.upscaler)
     var size_px:Vector2i=game.settings.output_size(draft)
     var internal:=Vector2i(Vector2(size_px)*float(draft.render_scale))
     resolution.text="%d × %d" % [size_px.x,size_px.y]
     video_detail.text="3D   %d × %d    ·    %d %%      →      Výstup a HUD   %d × %d" % [internal.x,internal.y,roundi(draft.render_scale*100),size_px.x,size_px.y]
+    if draft.render_scale<1.0 and (draft.vsync or draft.fps_limit>0):
+        var limits:PackedStringArray=[]
+        if draft.vsync:
+            var rate:float=DisplayServer.screen_get_refresh_rate(game.settings.screen_index(draft)) if DisplayServer.get_name()!="headless" else 0.0
+            limits.append("VSync (%d Hz)" % roundi(rate) if rate>0.0 else "VSync")
+        if draft.fps_limit>0: limits.append("limit %d FPS" % draft.fps_limit)
+        video_detail.text+="\n"+", ".join(limits)+" může omezit nárůst FPS. Pro měření vypni VSync a zvol Bez limitu."
     var off:PackedStringArray=[]
     for effect in [["shadows","stíny"],["ssao","SSAO"],["glow","záře"],["reflections","zrcadlení vody"]]:
         if not draft[effect[0]]:off.append(effect[1])
@@ -238,6 +262,17 @@ func update_profile() -> void:
     if not game.settings.supported(draft.upscaler):video_detail.text="Tento upscaler není na zařízení dostupný."
 
 func build_profiles(video:VBoxContainer) -> void:
+    video.add_child(hud.label("Metoda zvětšení 3D",22,hud.TEXT))
+    var methods=hud.row(video,7)
+    scaler_buttons.clear()
+    for pair in [[game.settings.NATIVE,"Bez / bilineární"],[game.settings.FSR,"AMD FSR 1"],[game.settings.FSR2,"AMD FSR 2.2"],[game.settings.METAL,"Apple MetalFX"]]:
+        var method:int=pair[0]
+        var b:Button=hud.button(pair[1],choose_scaler.bind(method))
+        b.name="Scaler%d"%method
+        b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+        b.disabled=not game.settings.supported(method)
+        methods.add_child(b)
+        scaler_buttons[method]=b
     var heading=hud.row(video)
     var title=hud.label("Kvalita obrazu",22,hud.TEXT)
     title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -264,12 +299,6 @@ func build_profiles(video:VBoxContainer) -> void:
     video.add_child(video_detail)
     video.add_child(video_effects)
     video.add_child(HSeparator.new())
-    scaler_choice=choice(video,"Metoda zvětšení 3D", "upscaler",["Bez / bilineární","Apple MetalFX Spatial","AMD FSR 1"],[game.settings.NATIVE,game.settings.METAL,game.settings.FSR])
-    for i in scaler_choice.item_count:
-        scaler_choice.set_item_disabled(i,not game.settings.supported(scaler_choice.get_item_id(i)))
-    scaler_choice.item_selected.connect(func(_id):
-        if draft.upscaler!=game.settings.NATIVE and draft.render_scale>=1.0:
-            choose_profile(1))
     update_profile()
 
 func rebuild() -> void:

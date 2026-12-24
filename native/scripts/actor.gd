@@ -1,6 +1,8 @@
 class_name CityActor
 extends CharacterBody3D
 
+const TacticalAudio = preload("res://weapons/tactical_audio.gd")
+
 var actor_id: int = 0
 var team: int = CityRules.DEFENDERS
 var display_name := "Operator"
@@ -46,6 +48,8 @@ var mount: Node3D
 const Operator = preload("res://operators/operator.gd")
 var body: Operator
 var character_variant := 0
+var domination_loadout:Dictionary = {}
+var domination_buy_until := 0.0
 var third_mount: Node3D
 var hit_zones := preload("res://weapons/hit_zones.gd").new()
 var capsule: CapsuleShape3D
@@ -54,6 +58,12 @@ var shape_node: CollisionShape3D
 var config: Dictionary
 var crouched := false
 var walk_phase := 0.0
+var network_motion_active := false
+var network_position := Vector3.ZERO
+var network_age := 0.0
+var network_interval := 0.05
+var network_yaw := 0.0
+var network_pitch := 0.0
 
 func _ready() -> void:
     collision_layer = 2
@@ -137,6 +147,7 @@ func set_local_view(enabled: bool) -> void:
         body.advance(0.0)
 
 func spawn_at(point: Vector3, carry: bool, facing: float = 0.0) -> void:
+    network_motion_active = false
     if not carry:
         default_inventory()
     else:
@@ -171,6 +182,7 @@ func spawn_at(point: Vector3, carry: bool, facing: float = 0.0) -> void:
     update_model()
     handling.reset()
     if handling.active(): handling.play("Draw")
+    else: handling.play("Draw",0.30)
     body.reset_pose()
 
 func set_look(new_yaw: float, new_pitch: float) -> void:
@@ -179,12 +191,12 @@ func set_look(new_yaw: float, new_pitch: float) -> void:
     rotation.y = yaw
     head.rotation = Vector3(fire_control.elevation(pitch),fire_control.kick.x,0.0)
 
-func buy(id: String) -> String:
+func buy(id: String, free_weapon: bool = false) -> String:
     if not alive or not equipment.has(id):
         return "Předmět není dostupný"
     var item = equipment[id]
     if item.slot == "bomb" or item.slot == "melee": return "Předmět není na prodej"
-    var price = int(item.price)
+    var price = 0 if free_weapon and item.slot in ["primary","secondary"] else int(item.price)
     var availability = str(item.get("team", "both"))
     if availability == "defenders" and team != CityRules.DEFENDERS or availability == "attackers" and team != CityRules.ATTACKERS:
         return "Předmět je určen pro druhý tým"
@@ -249,10 +261,11 @@ func equip(id: String) -> void:
         # Record completed equips only. A consumed grenade or a replaced
         # gun must never displace the last weapon that is still carried.
         weapon_history.erase(id)
-        if inventory.has(equipment[equipped].slot) and inventory[equipment[equipped].slot] == equipped:
+        if inventory.values().has(equipped):
             weapon_history.push_front(equipped)
         if equipment[equipped].slot == "melee":
             fire_cooldown = 0.0
+        if not handling.active() and inventory.values().has(equipped): emit_audio("holster")
         equipped = id
         fire_control.reset()
         # Multiple rifles share a placeholder mesh. Equip must still cancel
@@ -264,6 +277,7 @@ func equip(id: String) -> void:
         if equipment[id].slot == "melee":
             fire_cooldown = maxf(fire_cooldown,knife_recovery)
         update_model()
+        if not handling.active() and handling.action.is_empty(): handling.play("Draw",0.30)
 
 func select_slot(slot: String) -> void:
     if slot == "last_weapon":
@@ -277,6 +291,15 @@ func select_slot(slot: String) -> void:
 
 func credit(amount: int) -> void:
     credits = clampi(credits + amount, 0, int(config.max_credits))
+
+func emit_audio(cue:String, weapon:String="", at_feet:bool=false) -> void:
+    if not alive or not is_inside_tree() or handling.replica: return
+    var point := global_position + Vector3.UP * (0.12 if at_feet else 1.4)
+    var source := "" if at_feet else (equipped if weapon.is_empty() else weapon)
+    TacticalAudio.play(self,source,cue,point,local_view)
+    var game := get_parent()
+    if game.has_method("broadcast_actor_audio"):
+        game.broadcast_actor_audio(actor_id,source,cue,point)
 
 func step(delta: float, command: Dictionary, move_enabled: bool) -> void:
     # Preserve the fraction of a tick between successive automatic shots.
@@ -295,7 +318,9 @@ func step(delta: float, command: Dictionary, move_enabled: bool) -> void:
             reload_left = 0.0
             var data = ammunition[equipped]
             var count = mini(int(item.magazine) - int(data.mag), int(data.reserve))
-            if item.has("shell_time"): count = mini(count,1)
+            if item.has("shell_time"):
+                count = mini(count,1)
+                if count>0: emit_audio("shell")
             data.mag += count
             data.reserve -= count
             if item.has("shell_time") and data.mag < item.magazine and data.reserve>0:
@@ -326,12 +351,16 @@ func step(delta: float, command: Dictionary, move_enabled: bool) -> void:
     var forward = Basis(Vector3.UP, yaw) * Vector3(movement.x, 0.0, movement.y)
     velocity.x = move_toward(velocity.x, forward.x * speed, delta * 28.0)
     velocity.z = move_toward(velocity.z, forward.z * speed, delta * 28.0)
-    if not is_on_floor():
+    var was_grounded := is_on_floor()
+    if not was_grounded:
         velocity.y -= 9.8 * delta
     elif command.get("jump", false) and not crouched:
         velocity.y = 4.1
+        emit_audio("jump","",true)
     var impact_speed := maxf(-velocity.y,0.0)
     move_and_slide()
+    if not was_grounded and is_on_floor() and impact_speed>2.2:
+        emit_audio("land","",true)
     fire_control.contact(is_on_floor(),impact_speed)
     walk_phase += delta * velocity.length() * 2.5
     var bob = sin(walk_phase) * 0.018 if is_on_floor() and movement.length() > 0.05 else 0.0
@@ -359,6 +388,8 @@ func start_reload() -> void:
     if int(item.magazine) > 0 and int(data.mag) < int(item.magazine) and int(data.reserve) > 0:
         if item.has("shell_time"):
             reload_left = 0.30 + float(item.shell_time)
+            handling.reset()
+            emit_audio("release")
             return
         reload_left = float(item.reload)
         handling.reload_begin(int(data.mag)==0,reload_left)
@@ -381,8 +412,8 @@ func try_fire(down: bool, alternate: bool = false) -> bool:
         if int(data.mag) <= 0:
             if int(data.reserve)>0:
                 start_reload()
-            elif fresh and handling.active():
-                handling.play("Dry")
+            elif fresh and handling.firearm():
+                handling.play("Dry",0.22)
                 fire_cooldown=0.25
             return false
         data.mag -= 1
@@ -394,8 +425,12 @@ func try_fire(down: bool, alternate: bool = false) -> bool:
         knife_stab = stab
         knife_recovery = fire_cooldown
         body.fire("stab" if stab else "slash")
+        emit_audio("stab" if stab else "slash")
         return true
     body.fire()
+    if item.model == "grenade":
+        emit_audio("pin")
+        emit_audio("throw")
     handling.fired(int(data.mag)==0)
     set_look(yaw,pitch)
     return true
@@ -449,9 +484,44 @@ func apply_damage(loss:float) -> bool:
 func snapshot() -> Dictionary:
     return {"id":actor_id,"team":team,"name":display_name,"bot":bot,"pos":global_position,"vel":velocity,"yaw":yaw,"pitch":pitch,"alive":alive,"health":health,"armor":armor,"credits":credits,"equipped":equipped,"inventory":inventory,"ammo":ammunition,"reload":reload_left,"kills":kills,"deaths":deaths,"crouched":crouched,"kit":has_kit,"helmet":has_helmet,"nightvision":nightvision,"flash":flash_left,"weapon_state":handling.snapshot(),"operator_pose":body.snapshot()}
 
-func apply_snapshot(s: Dictionary) -> void:
-    global_position = s.pos
+func receive_network_motion(s: Dictionary) -> void:
+    var point: Vector3 = s.pos
+    # New actors, deaths and respawns must appear at the authoritative point.
+    var snap := not network_motion_active or alive != bool(s.alive) or network_position.distance_to(point) > 1.5
+    if network_motion_active and network_age > 0.0:
+        network_interval = lerpf(network_interval, clampf(network_age, 1.0 / 120.0, 0.10), 0.15)
+    network_motion_active = true
+    network_position = point
+    network_age = 0.0
+    network_yaw = float(s.yaw)
+    network_pitch = float(s.pitch)
     velocity = s.vel
+    if snap:
+        global_position = point
+        head.position.y = 1.04 if bool(s.crouched) else 1.66
+        if not local_view: set_look(network_yaw, network_pitch)
+
+func advance_network_motion(delta: float) -> void:
+    # Continue at the last authoritative velocity between packets. A bounded
+    # prediction keeps the view responsive and prevents drifting on packet loss.
+    var horizon := clampf(network_interval * 3.0, 0.075, 0.15)
+    var previous_age := minf(network_age, horizon)
+    network_age += delta
+    var age := minf(network_age, horizon)
+    var movement := velocity * (age - previous_age)
+    var predicted := network_position + velocity * age
+    var weight := 1.0 - exp(-18.0 * delta)
+    # Spread position corrections over render frames instead of snapping on RPCs.
+    global_position = (global_position + movement).lerp(predicted, weight)
+    head.position.y = lerpf(head.position.y, 1.04 if crouched else 1.66, 1.0 - exp(-12.0 * delta))
+    if not local_view:
+        set_look(lerp_angle(yaw, network_yaw, weight), lerpf(pitch, network_pitch, weight))
+
+func apply_snapshot(s: Dictionary, preserve_motion: bool = false) -> void:
+    if not preserve_motion:
+        network_motion_active = false
+        global_position = s.pos
+        velocity = s.vel
     alive = bool(s.alive)
     health = float(s.health)
     armor = float(s.armor)
@@ -467,15 +537,16 @@ func apply_snapshot(s: Dictionary) -> void:
     nightvision = bool(s.nightvision)
     flash_left = float(s.flash)
     equipped = str(s.equipped)
-    head.position.y = 1.04 if crouched else 1.66
+    if not preserve_motion: head.position.y = 1.04 if crouched else 1.66
     mount.visible = local_view and alive
     collision_layer = 0
     hit_zones.collision_layer = 0
     update_model()
     handling.apply(s.get("weapon_state",[]))
-    set_look(yaw if local_view else float(s.yaw),pitch if local_view else float(s.pitch))
+    if not preserve_motion: set_look(yaw if local_view else float(s.yaw),pitch if local_view else float(s.pitch))
     body.sync(s.get("operator_pose",[]))
 
 func _process(delta:float) -> void:
+    if network_motion_active: advance_network_motion(delta)
     handling.replica_step(delta)
     body.advance(delta)

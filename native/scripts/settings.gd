@@ -1,5 +1,7 @@
 extends RefCounted
 
+const PlayerProfile = preload("res://scripts/player_profile.gd")
+
 const ACTIONS := {
     "forward": ["Vpřed", KEY_W], "back": ["Vzad", KEY_S],
     "left": ["Doleva", KEY_A], "right": ["Doprava", KEY_D],
@@ -23,10 +25,11 @@ const ACTIONS := {
 }
 const RESOLUTIONS := [Vector2i(1280,800), Vector2i(1440,900), Vector2i(1920,1080), Vector2i(2560,1440)]
 const BUSES := {"master":"Master", "effects":"Effects", "music":"Music", "interface":"Interface", "voice":"Voice"}
-# Only expose spatial scalers verified on the Metal build. The profile is
+# Only expose scalers verified on the Metal build. The profile is
 # derived from effective values, so legacy files keep their own scale and AA.
 const NATIVE := Viewport.SCALING_3D_MODE_BILINEAR
 const FSR := Viewport.SCALING_3D_MODE_FSR
+const FSR2 := Viewport.SCALING_3D_MODE_FSR2
 const METAL := Viewport.SCALING_3D_MODE_METALFX_SPATIAL
 const PROFILE_NAMES := ["Nativní · 100 %", "Kvalita · 77 %", "Vyvážený · 67 %", "Výkon · 50 %"]
 const SCALES := [1.0, .77, .67, .5]
@@ -36,7 +39,7 @@ static func supported(method:int) -> bool:
     if method == NATIVE: return true
     var device := RenderingServer.get_rendering_device()
     if not device or RenderingServer.get_current_rendering_method() != "forward_plus": return false
-    return method == FSR or (method == METAL and device.has_feature(RenderingDevice.SUPPORTS_METALFX_SPATIAL))
+    return method in [FSR,FSR2] or (method == METAL and device.has_feature(RenderingDevice.SUPPORTS_METALFX_SPATIAL))
 
 static func profile(index:int,method:int) -> Dictionary:
     assert(index>=0 and index<SCALES.size())
@@ -78,7 +81,7 @@ func defaults() -> Dictionary:
         "fov":78.0, "show_fps":false, "fps_corner":0, "master":0.8, "effects":0.85, "music":0.35,
         "interface":0.7, "voice":0.85, "voice_enabled":true, "voice_gain":1.0,
         "sensitivity":1.0, "invert_y":false, "crosshair_size":1.0,
-        "crosshair_color":0, "player_name":"Hráč", "bindings":controls}
+        "crosshair_color":0, "player_name":"Hráč", "player_skin":0, "loadouts":PlayerProfile.DEFAULTS.duplicate(true), "selected_loadout":0, "bindings":controls, "server_history":[]}
 
 func read_saved() -> void:
     if path.is_empty(): return
@@ -100,14 +103,27 @@ func validated(raw: Dictionary) -> Dictionary:
     out.fps_corner = clampi(out.fps_corner, 0, 3)
     out.msaa = clampi(out.msaa, 0, 2)
     out.render_scale = clampf(out.render_scale,.5,1.0)
-    if out.upscaler not in [NATIVE,FSR,METAL] or out.render_scale>=1.0: out.upscaler=NATIVE
+    if out.upscaler not in [NATIVE,FSR,FSR2,METAL] or out.render_scale>=1.0: out.upscaler=NATIVE
     out.brightness = clampf(out.brightness,.7,1.5)
     out.fov = clampf(out.fov,65.0,100.0)
     out.sensitivity = clampf(out.sensitivity,.1,3.0)
     out.crosshair_size = clampf(out.crosshair_size,.6,1.8)
     out.crosshair_color = clampi(out.crosshair_color,0,3)
+    var history:Array=[]
+    for entry in out.server_history:
+        if entry is String:
+            var address:String=entry.strip_edges()
+            if not address.is_empty() and not history.has(address): history.append(address)
+    out.server_history=history
     out.player_name = out.player_name.strip_edges().left(24)
     if out.player_name.is_empty(): out.player_name = "Hráč"
+    out.player_skin = clampi(out.player_skin,0,1)
+    out.selected_loadout = clampi(out.selected_loadout,0,2)
+    var equipment:Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/equipment.json"))
+    var kits:Array = []
+    for i in 3:
+        kits.append(PlayerProfile.normalize(out.loadouts[i] if i<out.loadouts.size() else null,i,equipment))
+    out.loadouts = kits
     for bus in BUSES: out[bus] = clampf(out[bus],0.0,1.0)
     out.voice_gain = clampf(out.voice_gain,.25,3.0)
     var controls = defaults().bindings
@@ -148,8 +164,16 @@ func save() -> Error:
     if err != OK: return err
     return DirAccess.rename_absolute(staging,path)
 
+func remember_server(address:String) -> Error:
+    address=address.strip_edges()
+    if address.is_empty(): return ERR_INVALID_PARAMETER
+    values.server_history.erase(address)
+    values.server_history.push_front(address)
+    return save()
+
 func apply(game, draft: Dictionary) -> Error:
     var next:=validated(draft)
+    next.server_history=values.server_history.duplicate()
     if not supported(next.upscaler): return ERR_UNAVAILABLE
     if DisplayServer.get_name()!="headless" and next.monitor>DisplayServer.get_screen_count():return ERR_DOES_NOT_EXIST
     values = next

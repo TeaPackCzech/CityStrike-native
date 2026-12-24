@@ -33,10 +33,10 @@ func setup_mode(index:int,method:int):
     var menu=game.hud.settings_panel
     if index>0:
         verify(game.settings.supported(method),"supports scaler "+str(method))
-        menu.scaler_choice.item_selected.emit(menu.scaler_choice.get_item_index(method))
+        menu.scaler_buttons[method].pressed.emit()
     if index==-1:
         verify(game.settings.supported(game.settings.FSR),"supports FSR 1")
-        menu.scaler_choice.item_selected.emit(menu.scaler_choice.get_item_index(game.settings.FSR))
+        menu.scaler_buttons[game.settings.FSR].pressed.emit()
         menu.draft.render_scale=.9
         menu.rebuild()
     else:

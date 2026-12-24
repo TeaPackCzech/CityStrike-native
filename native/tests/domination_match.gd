@@ -31,12 +31,15 @@ func run() -> void:
     var args := Array(OS.get_cmdline_user_args())
     args.erase("--litomysl")
     args.erase("--kvetnice")
+    var opening_only := args.has("--opening")
+    args.erase("--opening")
     seed(int(args[0]) if not args.is_empty() else 912)
     var s = battle.state
     var changes := [0,0,0,0,0]
     var last = s.owners.duplicate()
     var checkpoint := 0
-    while s.elapsed < 1050 and game.now < 1055 and not s.winner:
+    var limit := 180.0 if opening_only else 1050.0
+    while s.elapsed < limit and game.now < limit+5.0 and not s.winner:
         await physics_frame
         for i in 5:
             if last[i]!=s.owners[i]:
@@ -51,7 +54,8 @@ func run() -> void:
                     print(a.actor_id," team ",a.team," ",a.position," goal ",battle.assignments.get(a.actor_id,-1)," alive ",a.alive)
             checkpoint+=30
     print("MATCH 10v10 sec=",snappedf(s.elapsed,.01)," winner=",s.winner," score=",s.score.slice(2)," reason=",s.reason," changes=",changes)
-    var ok:bool = game.players.size()==20 and s.winner!=0 and changes.min()>0
+    var ok:bool = game.players.size()==20 and (opening_only or s.winner!=0) and changes.min()>0
+    if opening_only: print("OPENING 10v10 ",map_id," flags=",changes," failures=",0 if ok else 1)
     game.hud.quitting=true
     game.leave_session()
     game.hud.stop_audio()

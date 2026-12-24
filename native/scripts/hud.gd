@@ -46,6 +46,9 @@ var shop_clock:Label
 var game
 var root: Control
 var menu: Control
+var profile_view: Control
+var player_markers: Control
+const PlayerProfile = preload("res://scripts/player_profile.gd")
 var main_actions: VBoxContainer
 var match_setup: VBoxContainer
 var connection_setup: VBoxContainer
@@ -56,6 +59,8 @@ var ui_audio: AudioStreamPlayer
 var fps_text: Label
 var shop_help: Label
 var shop_footer: Label
+var shop_autobuy: Button
+var shop_rebuy: Button
 var operator_select: OptionButton
 var operator_card: PanelContainer
 var operator_preview
@@ -78,6 +83,7 @@ var mode_select: OptionButton
 var difficulty: OptionButton
 var team_size: SpinBox
 var address: LineEdit
+var saved_servers: OptionButton
 var play_button: Button
 var host_button: Button
 var join_button: Button
@@ -254,14 +260,14 @@ func mark(parent:Control):
     badge.draw.connect(func():skin.crest(badge,Vector2(28,5),5.5))
 
 func select_home(i:int):
-    home_index=posmod(i,5)
+    home_index=posmod(i,main_actions.get_child_count())
     for entry in main_actions.get_children():entry.queue_redraw()
 
 func entry(title:String,cb:Callable):
     var i:=main_actions.get_child_count()
     var b:=button("",cb)
     b.accessibility_name=title
-    b.custom_minimum_size=Vector2(430,63)
+    b.custom_minimum_size=Vector2(430,55)
     for k in ["normal","hover","pressed","disabled","focus"]:
         b.add_theme_stylebox_override(k,StyleBoxEmpty.new())
     b.mouse_entered.connect(func():select_home(i))
@@ -296,6 +302,7 @@ func build_menu() -> void:
     main_actions.add_theme_constant_override("separation",0)
     entry("NOVÁ HRA",func():show_setup(false))
     entry("HRA PO SÍTI",show_connection)
+    entry("PROFIL HRÁČE",show_profile)
     entry("NASTAVENÍ",open_settings)
     entry("O HŘE",func():credits_panel.show())
     entry("UKONČIT HRU",quit_game)
@@ -323,7 +330,7 @@ func build_menu() -> void:
     mode_select=OptionButton.new()
     mode_select.add_item("Bomb · Položení a zneškodnění bomby")
     mode_select.add_item("Záchrana rukojmích")
-    mode_select.add_item("Domination · 5 vlajek · až 10 proti 10")
+    mode_select.add_item("Domination · 5 vlajek · až 20 proti 20")
     mode_select.custom_minimum_size.y=38
     setup_view.add_child(mode_select)
     mode_select.hide()
@@ -439,6 +446,9 @@ func build_menu() -> void:
         game.config.bomb_time=fuse_time.value
         game.bot_difficulty=difficulty.selected
         game.selected_operator=operator_select.selected
+        if team_select.selected!=2:
+            game.settings.values.player_skin=operator_select.selected
+            game.settings.save()
         game.start_local(selected_map(),int(team_size.value),selected_team(),selected_mode(),team_select.selected==2),true)
     play_button.text+="      →"
     info.add_child(play_button)
@@ -446,6 +456,9 @@ func build_menu() -> void:
         game.config.bomb_time=fuse_time.value
         game.bot_difficulty=difficulty.selected
         game.selected_operator=operator_select.selected
+        if team_select.selected!=2:
+            game.settings.values.player_skin=operator_select.selected
+            game.settings.save()
         game.host_session(selected_map(),int(team_size.value),selected_team(),selected_mode()),true)
     info.add_child(host_button)
     lan_view=block(menu,Vector4(0,0,1,1),Vector4.ZERO)
@@ -453,15 +466,26 @@ func build_menu() -> void:
     var lan=frame(lan_view)
     heading(lan,"HRA PO SÍTI","CITYSTRIKE    /    LAN",show_main_actions)
     mark(lan)
-    var net=panel(lan,Vector4.ZERO,Vector4(0,145,630,594))
+    var net=panel(lan,Vector4.ZERO,Vector4(0,145,630,710))
     net.add_theme_stylebox_override("panel",skin.sheet(32,28))
     connection_setup=column(net,20)
     connection_setup.add_child(label("MÍSTNÍ SÍŤ    /    UDP %d" % game.PORT,17,ACCENT))
     connection_setup.add_child(button("Vytvořit LAN server",func():show_setup(true),true))
     connection_setup.add_child(label("Připojení k serveru",17,MUTED))
+    saved_servers=OptionButton.new()
+    saved_servers.custom_minimum_size.y=45
+    saved_servers.item_selected.connect(func(index):
+        if index>0:
+            address.text=saved_servers.get_item_text(index)
+            address.grab_focus()
+            address.caret_column=address.text.length())
+    connection_setup.add_child(saved_servers)
     address=LineEdit.new();address.placeholder_text="IP adresa serveru";address.text="127.0.0.1";address.custom_minimum_size.y=45
+    address.text_submitted.connect(func(value):game.join_session(value))
     connection_setup.add_child(address)
     join_button=button("Připojit",func():game.join_session(address.text));connection_setup.add_child(join_button)
+    join_button.focus_mode=Control.FOCUS_ALL
+    refresh_saved_servers()
     connection_setup.add_child(button("Zpět",show_main_actions))
     menu_status=label("",15,ACCENT,true)
     menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -554,9 +578,11 @@ func refresh_operator_selection() -> void:
     else:
         operator_select.add_item("Zmije")
         operator_select.add_item("Mráz")
+    operator_select.select(game.settings.values.player_skin)
     update_operator_preview()
 
 func show_main_actions() -> void:
+    if is_instance_valid(profile_view): profile_view.hide()
     home_view.show()
     setup_view.hide()
     lan_view.hide()
@@ -564,6 +590,84 @@ func show_main_actions() -> void:
     match_setup.hide()
     connection_setup.hide()
 
+
+func profile_choice(parent:VBoxContainer, title:String, ids:Array, selected:String, change:Callable) -> OptionButton:
+    parent.add_child(label(title,15,MUTED))
+    var choice := OptionButton.new()
+    choice.custom_minimum_size.y=42
+    for id in ids:
+        choice.add_item(str(game.equipment[id].name))
+        choice.set_item_metadata(choice.item_count-1,id)
+        if id==selected: choice.select(choice.item_count-1)
+    choice.item_selected.connect(func(i):change.call(choice.get_item_metadata(i)))
+    parent.add_child(choice)
+    return choice
+
+func show_profile() -> void:
+    home_view.hide()
+    if is_instance_valid(profile_view): profile_view.queue_free()
+    profile_view=block(menu,Vector4(0,0,1,1),Vector4.ZERO)
+    skin.shade(profile_view,.84)
+    var canvas:=frame(profile_view)
+    heading(canvas,"PROFIL HRÁČE","CITYSTRIKE",show_main_actions)
+    var draft:Dictionary=game.settings.values.duplicate(true)
+    var identity:=panel(canvas,Vector4.ZERO,Vector4(0,94,1298,213))
+    var identity_row:=row(identity,16)
+    var names:=VBoxContainer.new()
+    names.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    identity_row.add_child(names)
+    names.add_child(label("PŘEZDÍVKA",15,MUTED))
+    var nickname:=LineEdit.new()
+    nickname.text=draft.player_name
+    nickname.max_length=24
+    nickname.custom_minimum_size.y=42
+    names.add_child(nickname)
+    var skins:=VBoxContainer.new()
+    skins.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    identity_row.add_child(skins)
+    skins.add_child(label("ZÁKLADNÍ SKIN",15,MUTED))
+    var choices:=OptionButton.new()
+    choices.add_item("Štít / Zmije")
+    choices.add_item("Filtr / Mráz")
+    choices.select(draft.player_skin)
+    choices.custom_minimum_size.y=42
+    skins.add_child(choices)
+    choices.item_selected.connect(func(i):draft.player_skin=i)
+    var primaries:Array=[]
+    var secondaries:Array=[]
+    for id in game.equipment:
+        if PlayerProfile.weapon_allowed(game.equipment,id,"primary"):primaries.append(id)
+        if PlayerProfile.weapon_allowed(game.equipment,id,"secondary"):secondaries.append(id)
+    for i in 3:
+        var kit:Dictionary=draft.loadouts[i]
+        var x:=float(i)*438.0
+        var card:=panel(canvas,Vector4.ZERO,Vector4(x,232,x+422,712))
+        var fields:=column(card,9)
+        fields.add_child(label("LOADOUT  %02d" % (i+1),28,ACCENT))
+        profile_choice(fields,"PRIMÁRNÍ ZBRAŇ",primaries,kit.primary,func(id):kit.primary=id)
+        profile_choice(fields,"SEKUNDÁRNÍ ZBRAŇ",secondaries,kit.secondary,func(id):kit.secondary=id)
+        fields.add_child(label("NŮŽ  ·  standardní výbava",16,TEXT))
+        profile_choice(fields,"GRANÁT 1",PlayerProfile.GRENADES,kit.grenades[0],func(id):kit.grenades[0]=id)
+        profile_choice(fields,"GRANÁT 2",PlayerProfile.GRENADES,kit.grenades[1],func(id):kit.grenades[1]=id)
+        var armor_box:=CheckBox.new()
+        armor_box.text="Kevlar  ·  %d cr" % int(game.equipment.armor.price)
+        armor_box.button_pressed=kit.armor
+        armor_box.toggled.connect(func(value):kit.armor=value)
+        fields.add_child(armor_box)
+    var profile_status:=label("",16,ACCENT)
+    canvas.add_child(profile_status)
+    profile_status.position=Vector2(0,747)
+    var save_button:=button("ULOŽIT PROFIL",func():
+        for i in 3:
+            if draft.loadouts[i].primary==draft.loadouts[i].secondary:
+                profile_status.text="Loadout %d: vyber dvě různé zbraně." % (i+1)
+                return
+        draft.player_name=nickname.text
+        game.settings.values=game.settings.validated(draft)
+        if game.settings.save()==OK:show_main_actions()
+        else:profile_status.text="Profil se nepodařilo uložit.",true)
+    canvas.add_child(save_button)
+    place(save_button,Vector4.ZERO,Vector4(942,730,1298,785))
 
 func show_setup(online:bool) -> void:
     selected_online=online
@@ -587,6 +691,21 @@ func show_connection() -> void:
     main_actions.hide()
     match_setup.hide()
     connection_setup.show()
+    refresh_saved_servers()
+    address.grab_focus()
+
+func refresh_saved_servers() -> void:
+    saved_servers.clear()
+    saved_servers.add_item("Uložené servery")
+    saved_servers.set_item_disabled(0,true)
+    for saved in game.settings.values.server_history:
+        saved_servers.add_item(saved)
+    saved_servers.disabled=saved_servers.item_count==1
+    if saved_servers.item_count>1:
+        saved_servers.select(1)
+        address.text=saved_servers.get_item_text(1)
+    else:
+        saved_servers.select(0)
 
 
 func build_credits() -> void:
@@ -847,6 +966,11 @@ func build_hud() -> void:
     domination_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     ingame.move_child(domination_overlay,1)
     domination_overlay.hide()
+    player_markers=preload("res://scripts/player_markers.gd").new()
+    player_markers.game=game
+    ingame.add_child(player_markers)
+    player_markers.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    player_markers.mouse_filter=Control.MOUSE_FILTER_IGNORE
     deployment=preload("res://scripts/domination/deployment.gd").new()
     ingame.add_child(deployment)
     deployment.setup(self)
@@ -871,7 +995,7 @@ func build_hud() -> void:
     voice_names.clip_text=true
     voice_lines.add_child(voice_names)
     voice_panel.hide()
-    score_panel=panel(ingame,Vector4(.5,.5,.5,.5),Vector4(-590,-288,590,288))
+    score_panel=panel(ingame,Vector4(.5,.5,.5,.5),Vector4(-590,-365,590,365))
     score_panel.add_theme_stylebox_override("panel",skin.sheet(30,20))
     var board:=column(score_panel,15)
     board.add_child(label("TABULKA ZÁPASU",38))
@@ -890,7 +1014,7 @@ func build_hud() -> void:
             var cols:Array[Label]=[]
             for width in [340,80,80]:
                 var cell:=label("",17,TEXT,width==80)
-                cell.custom_minimum_size=Vector2(width,35)
+                cell.custom_minimum_size=Vector2(width,25)
                 cell.clip_text=true
                 cols.append(cell)
                 board_line.add_child(cell)
@@ -987,8 +1111,10 @@ void fragment() {
     canvas.add_child(footer)
     place(footer,Vector4.ZERO,Vector4(0,707,1298,759))
     footer.add_theme_constant_override("separation",12)
-    footer.add_child(button("Automatický nákup",func():game.purchase("autobuy")))
-    footer.add_child(button("Opakovat nákup",func():game.purchase("rebuy")))
+    shop_autobuy=button("Automatický nákup",func():game.purchase("autobuy"))
+    shop_rebuy=button("Opakovat nákup",func():game.purchase("rebuy"))
+    footer.add_child(shop_autobuy)
+    footer.add_child(shop_rebuy)
     shop_help=label("",14,MUTED,true)
     shop_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     shop_help.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -1080,9 +1206,12 @@ func inspect_item(id:String):
 func refresh_shop() -> void:
     var actor=game.local_actor()
     if actor==null:return
+    var dom:bool=game.domination!=null
     shop_balance.text="%d cr" % actor.credits
-    shop_clock.text="NÁKUPNÍ ZÓNA"
-    if game.is_host:
+    shop_clock.text="DOMINATION" if dom else "NÁKUPNÍ ZÓNA"
+    if dom:
+        shop_clock.text+="    /    %.1f s" % float(game.state_for_hud().get("buy_remaining",0.0))
+    elif game.is_host:
         var seconds:=maxi(0,ceili(game.rules.buy_deadline-game.now))
         shop_clock.text+="    /    %02d:%02d" % [seconds/60,seconds%60]
     for id in shop_rows:
@@ -1123,14 +1252,19 @@ func refresh_shop() -> void:
         if team=="attackers": text+=" · Útočníci"
         if team=="defenders": text+=" · Obránci"
         if item.get("model","") in ["pistol","smg","rifle","marksman","shotgun"]:text+=" · Vývojový model"
+        if dom:
+            available=available and id in ["armor","frag","flash","smoke"]
+            if id in PlayerProfile.GRENADES:
+                available=game.domination.grenade_count(actor)<2
+                if not available: text="Dva granáty ve výbavě"
         ui.detail=text
-        ui.button.text="%d cr" % price if available else "Nedostupné"
+        ui.button.text=("%d cr" % price) if available else "Nedostupné"
         ui.button.disabled=not available or price>actor.credits
 
     if shop_rows.has(selected_item):
         var selection=shop_rows[selected_item]
         shop_note.text=selection.detail
-        shop_price.text="KOUPIT     /     "+selection.button.text if not selection.button.disabled else ("NEDOSTUPNÉ" if selection.button.text=="Nedostupné" else "MÁLO KREDITŮ    /    "+selection.button.text)
+        shop_price.text=("KOUPIT     /     "+selection.button.text) if not selection.button.disabled else ("NEDOSTUPNÉ" if selection.button.text=="Nedostupné" else "MÁLO KREDITŮ    /    "+selection.button.text)
         shop_price.disabled=selection.button.disabled
     for slot in shop_fill:
         var control:Button=shop_fill[slot]
@@ -1142,7 +1276,7 @@ func refresh_shop() -> void:
         var missing=maxi(0,int(spec.reserve)-int(actor.ammunition[weapon].reserve))
         var clips=mini(ceili(float(missing)/float(spec.magazine)),actor.credits/int(spec.ammo_price))
         control.text=("Doplnit primární" if slot=="primary" else "Doplnit sekundární")+" (%d cr)" % (clips*int(spec.ammo_price))
-        control.disabled=clips<=0
+        control.disabled=dom or clips<=0
 
 func add_shop_preview(content:Container,model:String) -> void:
     var preview:=TextureRect.new()
@@ -1230,11 +1364,17 @@ func toggle_shop() -> void:
     if shop_open:close_shop();return
     var state=game.state_for_hud()
     if not bool(state.get("can_buy_local",false)):
-        notice("Nákup je dostupný v nákupní zóně během nákupní doby")
+        notice("Nákup je dostupný po nasazení" if game.domination else "Nákup je dostupný v nákupní zóně během nákupní doby")
         return
     paused=false
     pause_panel.hide()
     shop_open=true
+    var dom:bool=game.domination!=null
+    shop_autobuy.visible=not dom
+    shop_rebuy.visible=not dom
+    for category in category_keys:
+        category_keys[category].disabled=dom and category!="Vybavení"
+    if dom:select_category("Vybavení")
     shop.show()
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     refresh_shop()
@@ -1242,7 +1382,7 @@ func toggle_shop() -> void:
 func close_shop() -> void:
     if not shop_open:return
     shop_open=false;shop.hide()
-    if game.active and not paused:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+    if game.active and not paused and not deployment.visible:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func toggle_pause() -> void:
     if settings_panel.visible:return
@@ -1276,13 +1416,15 @@ func update_game(delta:float) -> void:
     phase_text.text="KOLO %d · %s" % [int(state.get("round",0)),phases[clampi(phase,0,phases.size()-1)]]
     if phase==CityRules.Phase.COMBAT:phase_text.text="KOLO  %02d" % int(state.get("round",0))
     buy_hint.visible=bool(state.get("can_buy_local",false))
+    buy_hint.text=game.settings.action_text("shop")+("  %.1f s" % float(state.get("buy_remaining",0.0)) if game.domination else "  NÁKUP")
     if shop_open and not buy_hint.visible:close_shop()
     if game.domination:
         var show_map:bool = not game.observing and phase!=CityRules.Phase.MATCH_RESULT and (not actor or not actor.alive)
         deployment.refresh(actor,show_map)
-        var desired = Input.MOUSE_MODE_VISIBLE if paused or show_map else Input.MOUSE_MODE_CAPTURED
+        var desired = Input.MOUSE_MODE_VISIBLE if paused or shop_open or show_map else Input.MOUSE_MODE_CAPTURED
         if Input.mouse_mode!=desired: Input.mouse_mode=desired
-        notice_label.get_parent().hide()
+    player_markers.visible=actor!=null and actor.alive and not paused and not shop_open
+    player_markers.queue_redraw()
     if actor:
         var hp:=str(int(actor.health))
         var armor:=str(int(actor.armor))

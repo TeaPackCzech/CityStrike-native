@@ -31,14 +31,14 @@ Aktuální ovládání mířidel, optiky AWP, tlumiče a režimu střelby otevř
 
 Pro novou [střelbu a přesnost](#střelba-a-přesnost) použij [Spustit-CityStrike-Strelba.command](../Spustit-CityStrike-Strelba.command). Spouští verzi 0.2.6 z adresáře `build/CityStrike-Strelba` se sdíleným profilem hráče na CityStrikeBuild. Pro rychlé porovnání rozptylu zvol **District Lab**, střílej do zdi a porovnej jednotlivé rány ve stoje, v běhu a v podřepu. Ostatní spouštěče používají vlastní sestavení.
 
-## Hraní a sledování zápasů až 10 na 10
+## Hraní a sledování zápasů až 20 na 20
 
-V **Nová hra** zvol mapu a režim. U **Počet hráčů** nastav šipkami velikost od **1 na 1** do **10 na 10**. Na Poličce můžeš hrát Bomb, Záchranu rukojmích i Domination. Litomyšl a Květnice podporují Bomb a Domination, District Lab podporuje Bomb a rukojmí.
+V **Nová hra** zvol mapu a režim. U **Počet hráčů** nastav šipkami velikost od **1 na 1** do **20 na 20**. Na Poličce můžeš hrát Bomb, Záchranu rukojmích i Domination. Litomyšl a Květnice podporují Bomb a Domination, District Lab podporuje Bomb a rukojmí.
 
-- **Hrát** — zvol **Policie** nebo **Teroristé** a stiskni **Založit zápas**. Při velikosti 10 na 10 tě doplní devět spoluhráčů a druhá strana má deset botů. V Domination se na začátku nasaď přes mapu.
+- **Hrát** — zvol **Policie** nebo **Teroristé** a stiskni **Založit zápas**. Při velikosti 20 na 20 tě doplní devatenáct spoluhráčů a druhá strana má dvacet botů. V Domination se na začátku nasaď přes mapu.
 - **Sledovat** — zvol **Divák** a stiskni **Založit zápas**. Oba týmy se naplní boty a zápas se spustí automaticky. Šipky **← / →** přepínají živé postavy obou týmů. Po vyřazení sledované postavy kamera přejde na další. **Tab** zobrazí skóre a **Esc** otevře pauzu.
 
-Při zakládání LAN lze také zvolit až deset hráčů na stranu. Příchozí hráči mohou převzít místa botů. Volba diváka patří místnímu zápasu.
+Při zakládání LAN lze také zvolit až dvacet hráčů na stranu. Příchozí hráči mohou převzít místa botů. Volba diváka patří místnímu zápasu.
 
 ## Boti ve verzi 0.2.5
 
@@ -111,9 +111,9 @@ Na LAN používej na obou stranách sestavení se stejnou verzí střelby. O zá
 
 ## Domination na Poličce
 
-V **Nová hra** nebo **Hra po síti → Vytvořit LAN server** vyber **Polička → Domination**. Výchozí velikost je **10 na 10**. Místní hru doplní boti. Na LAN při velikosti 2–10 začínáš s boty a příchozí hráči postupně přebírají jejich místa. Velikost 1 na LAN vytvoří server bez botů. Server přiřazuje příchozí do týmu s menším počtem lidí, nejvýš 10 na straně. Pro LAN musí všichni používat sestavení s Domination.
+V **Nová hra** nebo **Hra po síti → Vytvořit LAN server** vyber **Polička → Domination**. Výchozí velikost je **10 na 10**. Místní hru doplní boti. Na LAN při velikosti 2–20 začínáš s boty a příchozí hráči postupně přebírají jejich místa. Velikost 1 na LAN vytvoří server bez botů. Server přiřazuje příchozí do týmu s menším počtem lidí, nejvýš 20 na straně. Pro LAN musí všichni používat sestavení s Domination.
 
-Před prvním nasazením klikni na vlastní základnu a **Nasadit**. Po smrti máš šest sekund na výběr. Klikni na základnu nebo na vlastní vlajku přímo na mapě či v seznamu a potvrď **Nasadit**. Výběr můžeš měnit i během odpočtu. Když tým bod ztratí před potvrzením, musíš vybrat jiný. Základny zůstávají dostupné po celý zápas. Policie má modrou u Šaffovy a Václavské, teroristé oranžovou v severovýchodní části Palackého náměstí. Výbava se při nasazení doplní včetně pušky M4A1 nebo AK-47, záložní pistole, nože a vesty. Nákupní fáze odpadá.
+Před prvním nasazením klikni na vlastní základnu a **Nasadit**. Po smrti máš šest sekund na výběr. Klikni na základnu nebo na vlastní vlajku přímo na mapě či v seznamu a potvrď **Nasadit**. Výběr můžeš měnit i během odpočtu. Když tým bod ztratí před potvrzením, musíš vybrat jiný. Základny zůstávají dostupné po celý zápas. Policie má modrou u Šaffovy a Václavské, teroristé oranžovou v severovýchodní části Palackého náměstí. V hlavním menu **Profil hráče** nastav přezdívku, skin a tři loadouty. Při nasazení vyber jeden přímo u mapy. Primární zbraň, pistole nebo brokovnice ve druhém slotu a nůž jsou zdarma. Granáty (nejvýše dva) a kevlar se při nasazení kupují za klasické ceny. Zápas začíná s 5 000 cr a kredity se uchovávají mezi životy. Obchod B zůstává dostupný 12 sekund po nasazení. Nad viditelnými vzdálenými postavami jsou malé modré nebo červené kruhy.
 
 | Vlajka | Místo | Poloměr | Využití |
 |---|---|---:|---|

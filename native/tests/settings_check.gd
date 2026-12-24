@@ -43,7 +43,7 @@ func run() -> void:
     var cfg=game.settings
     var native_prefs=cfg.defaults()
     check(cfg.profile_index(native_prefs)==0 and native_prefs.render_scale==1.0 and native_prefs.msaa==2 and native_prefs.shadows and native_prefs.ssao and native_prefs.reflections and native_prefs.glow,"full fidelity defaults")
-    for mode in [cfg.METAL,cfg.FSR]:
+    for mode in [cfg.METAL,cfg.FSR,cfg.FSR2]:
         for index in range(1,cfg.SCALES.size()):
             var next=cfg.defaults()
             next.merge(cfg.profile(index,mode),true)

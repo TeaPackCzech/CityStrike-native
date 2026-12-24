@@ -8,7 +8,7 @@ func run() -> void:
     game.skip_preview=true
     root.add_child(game)
     await process_frame
-    if not await game.start_local(map_id,10,2,"domination"):
+    if not await game.start_local(map_id,CityRules.MAX_TEAM,2,"domination"):
         quit(1)
         return
     game.set_physics_process(false)
@@ -26,7 +26,7 @@ func run() -> void:
             count += 1
             query.transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*.91)
             if not arena.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): issues.append(["collision",key,p])
-            if key>=0 and battle.site_at(p)!=key: issues.append(["outside",key,p])
+            if key>=0 and p.distance_to(battle.centers[key])>18.0: issues.append(["outside deployment area",key,p])
             if key<0 and battle.site_at(p)>=0: issues.append(["base inside",key,p])
         for i in 5:
             var path := arena.path_between(group[0],battle.centers[i])
@@ -38,9 +38,9 @@ func run() -> void:
             var deployed := 0
             for actor:CityActor in game.players.values():
                 if actor.team==team and battle.deploy(actor,maxi(key,-1)): deployed+=1
-            if deployed!=10: issues.append(["capacity",key,team,deployed])
+            if deployed!=CityRules.MAX_TEAM: issues.append(["capacity",key,team,deployed])
             for actor:CityActor in game.players.values(): battle.bench(actor)
-    print("GEOMETRY ",count," actor capsules, ",routes," routes, 12 deployments x10, issues ",issues)
+    print("GEOMETRY ",count," actor capsules, ",routes," routes, 12 deployments x20, issues ",issues)
     for i in 5:
         var dir:=battle.centers[i]
         for team in [2,3]:

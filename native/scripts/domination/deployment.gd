@@ -1,6 +1,7 @@
 extends Control
 
 const Otisk = preload("res://scripts/otisk.gd")
+const Profile = preload("res://scripts/player_profile.gd")
 const Rules = preload("res://scripts/domination/control.gd")
 const INK := Color("1c1714")
 const TEXT := Color("1c1714")
@@ -20,6 +21,9 @@ var hover := -2
 var team := 2
 var delay := 0.0
 var deploy:Button
+var loadout_choice:OptionButton
+var kit_summary:Label
+var kit_price:Label
 var state
 var origin:Vector2
 
@@ -30,6 +34,19 @@ func setup(ui) -> void:
     deploy = hud.button("Nasadit",confirm,true)
     add_child(deploy)
     deploy.size = Vector2(WIDTH,56)
+    loadout_choice=OptionButton.new()
+    for i in 3:loadout_choice.add_item("Loadout %d" % (i+1))
+    add_child(loadout_choice)
+    loadout_choice.size=Vector2(WIDTH,42)
+    loadout_choice.item_selected.connect(func(i):
+        hud.game.settings.values.selected_loadout=i
+        hud.game.settings.save())
+    kit_summary=hud.label("",15,TEXT)
+    add_child(kit_summary)
+    kit_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    kit_summary.size=Vector2(WIDTH,56)
+    kit_price=hud.label("",15,MUTED)
+    add_child(kit_price)
     hide()
 
 func refresh(actor:CityActor, show_map:bool) -> void:
@@ -65,6 +82,9 @@ func refresh(actor:CityActor, show_map:bool) -> void:
     if not visible: return
     origin = (size*.5-Vector2(608,369)).round()
     deploy.position = origin+Vector2(SIDE,674)
+    loadout_choice.position=origin+Vector2(SIDE,510)
+    kit_summary.position=origin+Vector2(SIDE,555)
+    kit_price.position=origin+Vector2(SIDE,637)
     if not actor:
         deploy.hide()
         queue_redraw()
@@ -73,6 +93,17 @@ func refresh(actor:CityActor, show_map:bool) -> void:
     state = hud.game.domination.state
     delay = hud.game.domination.wait_left(actor.actor_id)
     deploy.show()
+    loadout_choice.select(hud.game.settings.values.selected_loadout)
+    var supported:bool = hud.game.is_host or hud.game.remote_round.get("profile_loadouts",false)
+    loadout_choice.disabled=not supported
+    var kit:Dictionary = hud.game.settings.values.loadouts[loadout_choice.selected]
+    kit_summary.text=Profile.description(kit,hud.game.equipment)
+    var price:=Profile.cost(kit,hud.game.equipment)
+    kit_price.text="%d cr / %d cr" % [price,actor.credits]
+    if price>actor.credits: kit_price.text+="  ·  omezená výbava"
+    if not supported:
+        kit_summary.text="Loadouty vyžadují aktualizaci serveru."
+        kit_price.text="Server spravuje výbavu a kredity"
     deploy.disabled = delay>.00001 or not state.can_spawn(team,selected)
     if delay>.00001: deploy.text = "Nasazení za %.1f s" % delay
     elif deploy.disabled: deploy.text = "Vyber vlastní stanoviště"
@@ -86,7 +117,7 @@ func slot_pos(i:int) -> Vector2:
     return project(battle.bases[team] if i<0 else battle.locations[i])
 
 func item_rect(i:int) -> Rect2:
-    return Rect2(SIDE,154+(i+1)*62,WIDTH,54)
+    return Rect2(SIDE,145+(i+1)*51,WIDTH,45)
 
 func _gui_input(event:InputEvent) -> void:
     if not state or hud.paused or not (event is InputEventMouseMotion or event is InputEventMouseButton): return
@@ -182,15 +213,13 @@ func _draw() -> void:
         if i>=0 and owner and state.count(5-owner,i)>0: status = "V boji"
         draw_rect(row,Color("e3ccb1") if active or (i==hover and available) else Color("f0e2cc"))
         draw_rect(row,hud.ACCENT if active else LINE,false,2 if active else 1)
-        badge(row.position+Vector2(29,27),i,color,15)
-        caption(row.position+Vector2(57,33),name_text,17,TEXT if available else MUTED)
-        caption(row.position+Vector2(255,32),status,14,MUTED if owner==0 else color,90,HORIZONTAL_ALIGNMENT_RIGHT)
+        badge(row.position+Vector2(29,22),i,color,15)
+        caption(row.position+Vector2(57,28),name_text,17,TEXT if available else MUTED)
+        caption(row.position+Vector2(255,27),status,14,MUTED if owner==0 else color,90,HORIZONTAL_ALIGNMENT_RIGHT)
         draw_rect(Rect2(point-Vector2(22,22),Vector2(44,44)),INK)
         badge(point,i,color,19)
         if active or (hover==i and available): draw_rect(Rect2(point-Vector2(27,27),Vector2(54,54)),hud.ACCENT,false,2.4)
         if i>=0 and absf(state.meters[i])>.001 and absf(state.meters[i])<.99999:
             draw_arc(point,22,-PI/2,-PI/2+TAU*absf(state.meters[i]),48,Otisk.TEAMS[2 if state.meters[i]>0 else 3],3,true)
-    draw_line(Vector2(SIDE,544),Vector2(SIDE+WIDTH,544),LINE)
-    caption(Vector2(SIDE,579),"JAK VYHRÁT",15,MUTED)
-    caption(Vector2(SIDE,609),"Každá vlajka přidá 1 bod za sekundu.",16)
-    caption(Vector2(SIDE,636),"Získej %d bodů nebo drž všech pět 10 s." % Rules.LIMIT,16)
+    draw_line(Vector2(SIDE,460),Vector2(SIDE+WIDTH,460),LINE)
+    caption(Vector2(SIDE,493),"VÝBAVA PRO NASAZENÍ",16,hud.ACCENT)

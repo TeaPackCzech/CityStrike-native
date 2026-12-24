@@ -201,6 +201,20 @@ func prepare_round_slots(required:int) -> bool:
                 if slots.any(func(other:Vector3):return point.distance_squared_to(other)<1.6*1.6): continue
                 if walk_connector_clear(anchor,point): slots.append(point)
                 if slots.size() >= required: break
+        # Coarse navigation grids can have fewer nearby nodes than there
+        # are physically clear spawn positions. Fill the remaining roster
+        # close to the same buy-zone anchors using capsule-tested offsets.
+        if slots.size() < required:
+            for anchor:Vector3 in spawns[team]:
+                for x in [-1,0,1,-2,2]:
+                    for z in [-1,0,1,-2,2]:
+                        var point:=ground_at(anchor.x+x*2.0,anchor.z+z*2.0)+Vector3.UP*.08
+                        if point.y < -90.0: continue
+                        if slots.any(func(other:Vector3):return point.distance_squared_to(other)<1.6*1.6):continue
+                        if walk_connector_clear(anchor,point):slots.append(point)
+                        if slots.size()>=required:break
+                    if slots.size()>=required:break
+                if slots.size()>=required:break
         if slots.size() < required: return false
         prepared[team] = slots
     round_slots = prepared

@@ -7,7 +7,7 @@
 
 CityStrike je nativní týmová taktická 3D FPS hra s vlastními městskými mapami, zbraněmi, balistikou, herními pravidly a umělou inteligencí. Současná síťová hra umožňuje hráči založit LAN zápas, ke kterému se ostatní připojují prostřednictvím IP adresy. Hostitel zároveň simuluje celý zápas.
 
-Cílem další etapy je vytvořit **samostatný dedikovaný autoritativní herní server pro 20 skutečných hráčů, 10 policistů proti 10 teroristům**. Server poběží bez grafického rozhraní, monitoru a hráče obsluhujícího hostitelskou instanci. Mac klient CityStrike se připojí k serveru na druhém PC přes síť. Prázdná hráčská místa budou podle konfigurace obsazovat boti.
+Cílem další etapy je vytvořit **samostatný dedikovaný autoritativní herní server pro 40 skutečných hráčů, 20 policistů proti 20 teroristům**. Server poběží bez grafického rozhraní, monitoru a hráče obsluhujícího hostitelskou instanci. Mac klient CityStrike se připojí k serveru na druhém PC přes síť. Prázdná hráčská místa budou podle konfigurace obsazovat boti.
 
 První vydání má obsloužit jeden zápas v jednom procesu, podporovat existující mapy a režimy a zachovat jejich současné mechaniky. Po ověření lokální sítě má následovat příprava internetového provozu včetně řízení přístupu, odolnosti vůči nedůvěryhodným vstupům a provozního dohledu.
 
@@ -15,7 +15,7 @@ Dokument vychází z prohlídky zdrojů CityStrike a uložených výsledků test
 
 ## 2. Doporučený počítač a prostředí
 
-### Kapacita pro jednu instanci zápasu 10 vs. 10
+### Kapacita pro jednu instanci zápasu 20 vs. 20
 
 | Zdroj | Počáteční minimum pro vývoj | Doporučená rezervace pro první nasazení |
 |---|---|---|
@@ -44,7 +44,7 @@ Pokud druhý počítač používá Windows, lze headless server vyvíjet a zkou�
 | Síť | `ENetMultiplayerPeer`, vysokourovňové Godot RPC přes UDP |
 | Herní port | **27832/UDP** |
 | Týmy | Policie `2`, teroristé `3` |
-| Kapacita | 1 vs. 1 až 10 vs. 10, nejvýše 20 postav celkem |
+| Kapacita | 1 vs. 1 až 20 vs. 20, nejvýše 40 postav celkem |
 | Simulace | 60 fyzikálních kroků/s |
 | Přenos stavu | Nominálně 20 aktualizací/s, interval 0,05 s |
 | Hostování | LAN host je současně autoritou a hráčem |
@@ -98,7 +98,7 @@ Godot umožňuje použít `--headless` a export s feature tagem `dedicated_serve
 2. Načíst pravidla hry a arénu. Připravit kolize, navigační graf, startovní místa, zásahové zóny, výbavu a cíle režimu. Při chybě ukončit start s jasnou diagnostikou.
 3. Vytvořit ENet server na zadaném portu a nastavit kapacitu vzdálených hráčů. Peer ID serveru zůstává `1`. Serverové ID nemá představovat hrající postavu.
 4. V dedikovaném režimu vynechat vytvoření lokálního lidského aktéra. Funkce `local_actor()` může vracet `null` po celý běh. Simulace, síťové RPC a volání HUD musí tento stav správně snášet.
-5. Naplnit oba týmy boty, pokud to konfigurace požaduje. Povolit připojení skutečných hráčů do volných míst a převzetí míst botů. V plném zápase obsloužit všech 20 vzdálených hráčů.
+5. Naplnit oba týmy boty, pokud to konfigurace požaduje. Povolit připojení skutečných hráčů do volných míst a převzetí míst botů. V plném zápase obsloužit všech 40 vzdálených hráčů.
 6. Vyřadit serverové vykreslování, vstup z klávesnice/myši, menu, místní mikrofon i zvukové přehrávače, odrazy, stíny a načítání čistě vizuálních dat. Zachovat herně podstatné části, například trajektorii granátu, oblast kouře, polohu zbraně, časování zbraní, zásahové zóny a přeposílání týmového hlasu.
 7. Po startu vypsat adresu, port, verzi serveru, protokol, mapu, režim, limit hráčů a stav připravenosti. Klientům povolit vstup do zápasu po úspěšné inicializaci.
 8. Umožnit administrátorovi změnit mapu/režim nebo ukončit a znovu založit zápas. Při změnách během hry definovat chování připojených klientů a načtení nové mapy. První verze může použít změnu konfiguračního souboru a restart instance.
@@ -115,7 +115,7 @@ Rozdělení musí proběhnout podle skutečných závislostí. Například fyzik
 
 - Přijmout připojení, přiřadit síťové ID, zkontrolovat verzi klienta a zařadit hráče až po potvrzení připravenosti mapy.
 - Rozlišit čekající, hrající, mrtvé a odpojené hráče, boty a případné budoucí diváky.
-- Vyvažovat týmy podle počtu lidí a respektovat zvolenou kapacitu na tým i celkem. Oba týmy se stejnou velikostí mají při plném zápase po 10 postavách.
+- Vyvažovat týmy podle počtu lidí a respektovat zvolenou kapacitu na tým i celkem. Oba týmy se stejnou velikostí mají při plném zápase po 20 postavách.
 - Při příchodu člověka uvolnit příslušného bota bezpečně včetně jeho navigace, příkazů a herních objektů. Zabránit duplicitě postav a koliznímu překryvu spawnů.
 - Po odpojení hráče odstranit jeho příkazy a herní stav, zrušit probíhající akci, odhodit nesenou bombu a doplnit bota podle režimu. V současném Bomb/Rukojmí kódu se boti znovu doplňují při zahájení kola, v Domination mohou být doplněni bezprostředně po odpojení.
 - Obsloužit příchod během hry. Bomb/Rukojmí nyní pozdně připojenou postavu v živém kole ihned vyřadí, aby čekala na další kolo. Domination má vlastní postup nasazení.
@@ -189,7 +189,7 @@ Zdroj pravidel tvoří `native/scripts/domination/control.gd`, `battle.gd` a map
 
 Hra obsahuje tři úrovně obtížnosti, reakční dobu, přesnost, rychlost otáčení, skenování okolí, paměť pozice nebo zvuku, překážky, kouř, rozhodování o zbraních, přebíjení a navigaci. Boti mají úkoly specifické pro režim, včetně položení a zneškodnění bomby, doprovodu rukojmích a obsazování vlajek.
 
-Server bude jediným místem, které tyto boty skutečně simuluje. Při startu zápasu bez lidí může podle nastavení vytvořit až 20 botů. Při příchodu klienta zredukuje počet botů a nikdy nesmí překročit 20 celkových aktérů v zápase 10 vs. 10. U každé mapy ověřit průchodnost navigace a funkčnost úkolů, protože plánování cest a fyzikální dotazy zatěžují CPU.
+Server bude jediným místem, které tyto boty skutečně simuluje. Při startu zápasu bez lidí může podle nastavení vytvořit až 40 botů. Při příchodu klienta zredukuje počet botů a nikdy nesmí překročit 40 celkových aktérů v zápase 20 vs. 20. U každé mapy ověřit průchodnost navigace a funkčnost úkolů, protože plánování cest a fyzikální dotazy zatěžují CPU.
 
 ### 5.8 Týmová hlasová komunikace (nová ve zdrojích 0.2.10)
 
@@ -205,7 +205,7 @@ Server určí skutečného odesílatele z peer ID, zkontroluje délku a pořadí
 
 Godot používá vlastní síťový formát RPC. Server se musí vyvíjet společně s klientem a zachovat RPC deklarace, signatury, autoritu, stejné NodePath a kompatibilní serializaci hodnot Variant. Výchozí hlavní scéna má kořen `CityStrike` s připojeným skriptem `res://scripts/game.gd`. Server používající pouze obecné UDP nebo vlastní WebSocket protokol by se s existujícím klientem bez nové síťové implementace nedomluvil. [Godot multiplayer a RPC](https://docs.godotengine.org/en/stable/tutorials/networking/high_level_multiplayer.html), [SceneMultiplayer API](https://docs.godotengine.org/en/stable/classes/class_scenemultiplayer.html)
 
-Aktuální port je konstanta `PORT = 27832`. Host volá `ENetMultiplayerPeer.create_server(PORT, 2 * CityRules.MAX_TEAM - 1)`, tedy umožňuje 19 vzdálených klientů, protože sám obsadí dvacáté herní místo. Klient volá `create_client(adresa, PORT)`. Dedikovaná varianta bez lokální postavy musí tento limit upravit na 20 vzdálených klientů pro plný zápas. Pro menší počet hráčů je nutné vynucovat zvolenou velikost týmů i při plném obsazení lidmi.
+Aktuální port je konstanta `PORT = 27832`. Host volá `ENetMultiplayerPeer.create_server(PORT, 2 * CityRules.MAX_TEAM - 1)`, tedy umožňuje 39 vzdálených klientů, protože sám obsadí čtyřicáté herní místo. Klient volá `create_client(adresa, PORT)`. Dedikovaná varianta bez lokální postavy musí tento limit upravit na 40 vzdálených klientů pro plný zápas. Pro menší počet hráčů je nutné vynucovat zvolenou velikost týmů i při plném obsazení lidmi.
 
 **Dosavadní průběh připojení**
 
@@ -274,7 +274,7 @@ Hodnoty výše jsou pracovní cíle, které se mají potvrdit na skutečném ser
 
 Aktuální `send_snapshot()` posílá v každém intervalu přibližně jeden stav zápasu a dva RPC na každého aktéra všem připojeným klientům. Pro dedikovaný zápas s 20 aktéry, 20 vzdálenými klienty a frekvencí 20 Hz vychází 41 RPC na jednoho klienta v jednom snímku, celkem až **16 400 logických doručení RPC za sekundu**. ENet může doručení sdružovat do síťových datagramů. Samostatně vznikají další události a vstupní zprávy. Při 60Hz klientech může být vstupů přibližně 1 200/s.
 
-Pracovní výpočet 20 klientů a 20 postav při 20 Hz
+Pracovní výpočet 20 klientů a 20 postav při 20 Hz (dřívější velikost zápasu). Pro 40 aktérů a 40 klientů je stejný model 81 RPC na klienta a snímek, až 64 800 doručení/s. Skutečné zatížení cílového PC je nutné změřit.
 
 | Hypotetická souhrnná velikost stavu a výbavy jednoho aktéra | Hrubý odchozí tok pro stavy aktérů |
 |---:|---:|
@@ -320,7 +320,7 @@ Následující JSON je návrh rozhraní k implementaci. V CityStrike dosud není
   "port": 27832,
   "map": "policka",
   "mode": "bomb",
-  "team_size": 10,
+  "team_size": 20,
   "fill_with_bots": true,
   "bot_difficulty": 1,
   "bomb_time_seconds": 40,
@@ -331,7 +331,7 @@ Následující JSON je návrh rozhraní k implementaci. V CityStrike dosud není
 }
 ```
 
-`team_size` určuje kapacitu každého týmu, maximálně 10. `bot_difficulty` odpovídá hodnotám 0 lehká, 1 normální, 2 těžká. `access_mode` je návrh budoucího řízení přístupu, který musí mít skutečnou implementaci. Změnu `physics_hz` oproti 60 Hz lze umožnit až po ověření balistiky, kadence a všech časovačů. Ve výchozí verzi držet současnou hodnotu.
+`team_size` určuje kapacitu každého týmu, maximálně 20. `bot_difficulty` odpovídá hodnotám 0 lehká, 1 normální, 2 těžká. `access_mode` je návrh budoucího řízení přístupu, který musí mít skutečnou implementaci. Změnu `physics_hz` oproti 60 Hz lze umožnit až po ověření balistiky, kadence a všech časovačů. Ve výchozí verzi držet současnou hodnotu.
 
 ### 9.2 Spuštění a balíček pro druhé PC
 
@@ -392,7 +392,7 @@ Při etapách 3–7 používat skutečný Mac klient CityStrike se stejnou verz�
 | 20 oddělených aktérů, boti a spawnování na podporovaných kombinacích | `qa/loading-028/logs/check-ten_per_team.stdout` končí `TEN PER TEAM failures=0` |
 | Balistika, nákup, výbava a síťový zásah | `qa/gunplay/README.md` eviduje headless testy a spojení dvou procesů na jednom Macu, včetně shody poškození a munice |
 
-Tyto protokoly pocházejí z postupných starších nebo souvisejících vývojových sestavení. Dokládají existenci funkčních částí a regresních testů. Aktuální dedikovaný export 0.2.10 na druhém PC, plných 20 skutečných vzdálených klientů, hlasová komunikace bez hostitelského hráče, internetová latence, špičkový datový tok, RAM a dlouhodobý provoz zůstávají k ověření.
+Tyto protokoly pocházejí z postupných starších nebo souvisejících vývojových sestavení. Dokládají existenci funkčních částí a regresních testů. Aktuální dedikovaný export 0.2.10 na druhém PC, plných 40 skutečných vzdálených klientů, hlasová komunikace bez hostitelského hráče, internetová latence, špičkový datový tok, RAM a dlouhodobý provoz zůstávají k ověření.
 
 ### 11.2 Již existující testovací skripty
 
@@ -417,9 +417,9 @@ Stávající síťové testy jsou psané pro lokálního hostitele a klienta, zp
 | A01 | Spuštění na cílovém PC bez monitoru a GPU renderingu | Proces se sám inicializuje, načte arénu, má funkční port a dokáže pokračovat i bez klientů |
 | A02 | Připojení skutečného Mac klienta po LAN | Mapová scéna, tým, stav a ovládání jsou funkční a komunikují s dedikovaným hostem |
 | A03 | Všech devět podporovaných kombinací map/režimů | Na každé se odehraje úplný zápas či reprezentativní průchod celým herním cyklem, včetně výsledku a dalšího kola/zápasu |
-| A04 | 20 botů | Po fyzikálním startu 10 + 10 postav, bez kolizí ve spawn pozicích, s aktivní AI |
-| A05 | 10 lidí + 10 botů | Boti uvolňují místa, klienti jsou vyváženě rozděleni, celkem nejvýše 20 aktérů |
-| A06 | 20 současných vzdálených klientů | 10 + 10 skutečných lidí nebo testovacích klientů, žádná lokální hostitelská postava. Další hráč je korektně odmítnut |
+| A04 | 40 botů | Po fyzikálním startu 20 + 20 postav, bez kolizí ve spawn pozicích, s aktivní AI |
+| A05 | 20 lidí + 20 botů | Boti uvolňují místa, klienti jsou vyváženě rozděleni, celkem nejvýše 40 aktérů |
+| A06 | 40 současných vzdálených klientů | 20 + 20 skutečných lidí nebo testovacích klientů, žádná lokální hostitelská postava. Další hráč je korektně odmítnut |
 | A07 | Základní pohyb a střelba | Shoda zásahů, HP, vesty, munice, pohybu, odměn a skóre na serveru i klientovi |
 | A08 | Kola a cíle | Bomb A/B, odhození, výbuch, defuse, respawn a vlastnictví vlajek, záchrana rukojmích |
 | A09 | Pozdní příchod a opětovné připojení | Konzistentní stav ostatních aktérů, výbavy a rozpracovaných cílů, žádné zablokované sloty či zdvojení |
@@ -484,9 +484,9 @@ aff64edb39f109f20c3b46e0b0f2af3d856b0273ea9cd8356cfd37af22d37e05  native/data/ma
 4e80892b584f40b072e9d0303aba26fab30df8806d67082f21262b74c2c73ba5  native/data/equipment.json
 ce437cca4c35d5e834531c043580e9d721ee38ca90aca8490a4d0d4a0f05a7ea  native/scripts/rules.gd
 6f5b8305dbd6fab8df369e8ebeaf323cddeea57eaff17ded4404443fc3a389cd  native/scripts/domination/control.gd
-9a57e96b4c8242b9b3ed0b0fb4702a163d40024a79d2d8b42e761d9e30f0b201  native/scripts/voice_chat.gd
+545e6fc98ad21af5e0cc699d985e84e8979eead2abfdf86f636344382295581e  native/scripts/voice_chat.gd
 ```
 
 ## 13. První úkol pro druhý počítač
 
-Převzít aktuální zdrojový projekt CityStrike 0.2.10, připravit Godot pro operační systém druhého PC a vytvořit v témže projektu dedikovaný headless server. První milník je jeden funkční zápas 10 vs. 10 v District Lab nebo na Poličce, přímé spojení z kompatibilního Mac klienta na adresu druhého PC přes UDP 27832 a autoritativní pohyb, střelba, nákup, pravidla kola a boti. Současně připravit plných 20 vzdálených míst bez hostitelské postavy, včetně týmového hlasového relaye. Po tomto milníku pokračovat podle implementačního plánu a akceptačních scénářů, aby výsledný server mohl obsloužit všechny mapy a režimy a následně bezpečně fungovat přes internet.
+Převzít aktuální zdrojový projekt CityStrike 0.2.11, připravit Godot pro operační systém druhého PC a vytvořit v témže projektu dedikovaný headless server. První milník je jeden funkční zápas 20 vs. 20 v District Lab nebo na Poličce, přímé spojení z kompatibilního Mac klienta na adresu druhého PC přes UDP 27832 a autoritativní pohyb, střelba, nákup, pravidla kola a boti. Současně připravit plných 40 vzdálených míst bez hostitelské postavy, včetně týmového hlasového relaye. Po tomto milníku pokračovat podle implementačního plánu a akceptačních scénářů, aby výsledný server mohl obsloužit všechny mapy a režimy a následně bezpečně fungovat přes internet.

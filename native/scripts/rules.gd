@@ -1,7 +1,7 @@
 class_name CityRules
 extends RefCounted
 
-const MAX_TEAM := 10
+const MAX_TEAM := 20
 const DEFENDERS = 2
 const ATTACKERS = 3
 enum Phase { WAITING, BRIEFING, COMBAT, PLANTED, ROUND_RESULT, MATCH_RESULT }
