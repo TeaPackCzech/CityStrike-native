@@ -21,6 +21,6 @@ Tři velké GLB modely jsou v Git LFS. Pro práci s kompletním projektem použ�
 
 Aktuální klient i hostitel používají nejvýše 20 hráčů na tým (CityRules.MAX_TEAM), tedy 40 aktérů celkem. Společný LAN host umožňuje 39 vzdálených klientů a jednu lokální postavu. Dedikovaný server bez lokálního hráče musí při vytvoření ENet peeru použít kapacitu 40 a konfiguraci team_size 20.
 
-Domination používá tři loadouty, 5 000 výchozích kreditů, klasické ceny granátů a kevlaru a maximum dvou granátů. Nové zdrojové soubory player_profile.gd, player_markers.gd, tactical_audio.gd a zvukové WAV soubory v native/weapons/audio/tactical/ jsou součástí tohoto vydání.
+Domination používá tři loadouty, 5 000 výchozích kreditů, klasické ceny granátů a kevlaru a maximum dvou granátů. Nové zdrojové soubory player_profile.gd, player_markers.gd, tactical_audio.gd a zvukové WAV soubory v native/weapons/audio/tactical/ jsou součástí tohoto vydání. Po stažení změn přes git pull a git lfs pull spusť před startem nebo exportem serveru import prostředků v Godotu 4.8 (godot --headless --path native --editor --import --quit), aby se na cílovém PC připravily i nové zvukové soubory.
 
 Server má převzít aktuální CityGame, CityActor a domination/battle.gd včetně autoritativního nákupu a respawnu. remote_shot má pět argumentů, remote_actor_audio přenáší taktické zvukové události a profil se přenáší přes stávající spolehlivý remote_buy s prefixem profile:. Snapshot serveru oznamuje tactical_audio a profile_loadouts. Po aktualizaci serveru použít shodnou verzi herní logiky na hostu i klientech.
