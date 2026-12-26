@@ -318,6 +318,7 @@ func prepare_match_shot_materials() -> void:
     for i in [0,2]:
         var suit=OperatorAssets.scene_for(OperatorAssets.ROSTER[i]).instantiate()
         scratch.add_child(suit)
+        suit.get_node("Operator/Skeleton3D/SleevesFP").hide()
         suit.position=Vector3(-.6 if i==0 else .6,0,0)
         suit.get_node("AnimationPlayer").active=false
     for id in CityModels.ANIMATED:
@@ -369,6 +370,7 @@ func prepare_reflected_models() -> void:
     for slot in 2:
         var suit=OperatorAssets.scene_for(OperatorAssets.ROSTER[2*slot]).instantiate()
         scratch.add_child(suit)
+        suit.get_node("Operator/Skeleton3D/SleevesFP").hide()
         suit.position=Vector3(-1+2*slot,0,0)
     for id in CityModels.ANIMATED:
         var model=CityModels.weapon_scene(id).instantiate()

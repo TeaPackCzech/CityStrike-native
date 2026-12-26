@@ -17,6 +17,42 @@ var actor
 var visual: Node3D
 var suit: MeshInstance3D
 var arms: MeshInstance3D
+var gloves: MeshInstance3D
+var sleeves_fp: MeshInstance3D
+var detail: MeshInstance3D
+var eyelids:=-1
+var cases:=-1
+var compression_left:int
+var compression_right:int
+
+# Only the player camera binds this mesh. The named skin maps to exactly
+# the same Operator joints as the world character, with no second solver.
+func close_detail(show_detail:bool) -> void:
+    if show_detail and not is_instance_valid(detail):
+        var source:=scene_for("fp_hands").instantiate()
+        detail=source.get_node("Operator/Skeleton3D/Gloves")
+        detail.owner=null
+        detail.get_parent().remove_child(detail)
+        motion.sk.add_child(detail)
+        detail.skeleton=NodePath("..")
+        detail.name="ViewGloves"
+        detail.layers=1|VIEW_DETAIL
+        detail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        compression_left=detail.find_blend_shape_by_name("PressureL")
+        compression_right=detail.find_blend_shape_by_name("PressureR")
+        assert(compression_left>=0 and compression_right>=0)
+        var material:StandardMaterial3D=detail.get_active_material(0).duplicate()
+        material.metallic_specular=.265
+        material.roughness=1.
+        material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+        material.albedo_color=[Color.WHITE,Color("d9e3cd"),Color("f1c697"),Color("eae4cf")][(0 if actor.team==2 else 2)+variant]
+        detail.set_surface_override_material(0,material)
+        source.free()
+    if is_instance_valid(detail):detail.visible=show_detail
+    sleeves_fp.visible=show_detail
+    gloves.visible=not show_detail
+    arms.visible=not show_detail
+
 var motion := Motion.new()
 var aiming := false
 var grounded := true
@@ -53,6 +89,24 @@ func select(index:int) -> void:
     var sk=visual.get_node("Operator/Skeleton3D")
     suit=sk.get_node("Body")
     arms=sk.get_node("Arms")
+    cases=suit.find_blend_shape_by_name("BeltLag")
+    eyelids=suit.find_blend_shape_by_name("Blink") if actor.team!=2 else -1
+    gloves=sk.get_node("Gloves")
+    # Keep stitched fingertip geometry in the 2 m third-person inspection view.
+    gloves.lod_bias=2.6
+    sleeves_fp=sk.get_node("SleevesFP")
+    # All instances of the same PackedScene use the same material defaults.
+    # Preserve the goggle highlights and the roughness map on technical fabrics.
+    for piece in [suit,arms,sleeves_fp,gloves]:
+        for slot in piece.mesh.get_surface_count():
+            var surface:=piece.get_active_material(slot) as StandardMaterial3D
+            if surface!=null and surface.resource_name in ["Fabric","Twill","Glove","Rubber","Boot"]:
+                surface.metallic_specular=.26 if surface.resource_name!="Boot" else .32
+                surface.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    sleeves_fp.visible=false
+    sleeves_fp.layers=1|VIEW_DETAIL
+    sleeves_fp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    detail=null
     visual.get_node("AnimationPlayer").active=false
     motion.bind(sk)
 
@@ -176,6 +230,7 @@ func advance(dt:float) -> void:
     visual.visible=not scope
     light_hands(is_view and not scope)
     suit.visible=not first
+    close_detail(first)
     # These setters enqueue renderer and transform work even when their value is unchanged.
     var shadow:=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if first else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     if arms.cast_shadow!=shadow: arms.cast_shadow=shadow
@@ -250,6 +305,17 @@ func advance(dt:float) -> void:
     m.floor_space=actor.global_transform
     m.floor_dt=dt
     m.evaluate()
+    if not first:
+        if cases>=0:
+            var lag:float=(.5-.5*cos(2.*TAU*m.cycle-.72))*m.motion
+            suit.set_blend_shape_value(cases,minf(1.,lag*(.32+.52*m.run)+m.land*.6))
+        if eyelids>=0:
+            var phase:=fposmod(m.time+.731*actor.actor_id,4.76+.174*variant)
+            var shut:=Motion.gate(phase,.003,.054,.072,.169)
+            suit.set_blend_shape_value(eyelids,maxf(shut,smoothstep(.03,.15,m.fallen)))
+    if first:
+        detail.set_blend_shape_value(compression_left,m.pressure[0])
+        detail.set_blend_shape_value(compression_right,m.pressure[1])
     actor.third_mount.visible=not is_view and not throwing
     actor.mount.visible=is_view and not throwing and not scope
     var mount:Node3D=actor.mount if is_view else actor.third_mount

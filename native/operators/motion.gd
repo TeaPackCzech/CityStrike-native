@@ -69,6 +69,7 @@ var shoulder_shift := 0.0
 var reach_error := 0.0
 var foot_error := 0.0
 var ground := [false, false]
+var pressure := [0.0,0.0]
 var tools := {} # animated Grip and Support sockets provided by the weapon, if present
 
 func bind(skeleton: Skeleton3D) -> void:
@@ -611,13 +612,12 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
         var at_rest:Transform3D=tools.get("home",Transform3D.IDENTITY)
         var service:=clip in ["Reload","ReloadEmpty"]
         var racking:bool=(clip=="ReloadEmpty" or ak) and not sniper
-        var bolt_t:=gate(u,.082,.256,.736,.955) if sniper and clip in ["Fire","FireLast","AimFire"] else .0
-        if sniper and service:bolt_t=gate(u,.585,.65,.94,1)
-        if sniper and (service or clip in ["Fire","FireLast","AimFire"]):
-            # The mechanism track moves before the fingers have released.
-            # Stay with the stationary grip until the wrist rolls to the bolt.
-            var stock:=frame*Transform3D(Basis.IDENTITY,Vector3(0,-.073,0))
-            grip_r=stock.interpolate_with(grip_r,bolt_t)
+        # On the AWP, Grip moves ahead of the hand. Release only after
+        # recoil, then follow the handle through its turn and return.
+        var cycling:=sniper and (service or clip in ["Fire","FireLast","AimFire"])
+        var bolt_t:=.0
+        if cycling:
+            bolt_t=gate(u,.57,.65,.939,.999) if service else gate(u,.056,.182,.738,.937)
         bolt_hand=bolt_t
         var right_offset:=Vector3(.002,-.020,.022)
         var back_angle:=-.174
@@ -625,7 +625,7 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
             right_offset=Vector3(.001,-.025,.026)
             back_angle=-.157
         if sniper:
-            right_offset=Vector3(.012,-.025,.025)
+            right_offset=Vector3(.0164,-.025,.025)
             back_angle=-.12
         if pistol:
             right_offset=Vector3(-.002,-.021,.021)
@@ -634,10 +634,22 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
                 right_offset=Vector3(.002,-.028,.007)
                 back_angle=-.115
         var grasp_r:=Transform3D(rx(back_angle)*ry(.015),right_offset)
-        if bolt_t>0.:
-            grasp_r=grasp_r.interpolate_with(Transform3D(ry(.48)*rx(.34)*rz(-.49),Vector3(.016,-.016,.005)),bolt_t)
-            grasp_r.origin+=Vector3(.052,.006,.003)*sin(PI*bolt_t)
-        grip_r=grip_r*grasp_r
+        if cycling:
+            var stock:=frame*Transform3D(Basis.IDENTITY,Vector3(0,-.073,0))*grasp_r
+            # The authored handle orbits 55 degrees. The socket carries only
+            # 43/45 degrees of roll. Restore the balance in the contact frame.
+            var socket:=frame.affine_inverse()*grip_r
+            var engaged:=gate(u,.647,.654,.938,.943) if service else gate(u,.157,.171,.731,.739)
+            var handle:=Vector3(.080,-.019,.085).lerp(socket.origin,engaged)
+            var spin:=atan2(socket.basis.x.y,socket.basis.x.x)*55./(45. if service else 43.)
+            var knuckles:=rz(-.20944)
+            var grasp:=Transform3D(knuckles*ry(.48)*rx(.34)*rz(-.49),knuckles*Vector3(.016,-.016,.005)+Vector3(.002,-.002,.005))
+            var latch:=frame*Transform3D(rz(spin),handle)*grasp
+            grip_r=stock.interpolate_with(latch,bolt_t)
+            var clearance:=Vector3(.055,.007,.012) if u<.56 or (service and u<.65) else Vector3(.048,-.008,.022)
+            grip_r.origin+=frame.basis*clearance*sin(PI*bolt_t)
+        else:
+            grip_r=grip_r*grasp_r
         var side_offset:=Vector3(.034,.029,.0)
         if ak:side_offset=Vector3(.034,.029,-.014)
         if sniper:side_offset=Vector3(.035,.021,.001)
@@ -646,13 +658,12 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
         if weapon=="glock":grasp_l=Transform3D(rx(-.0578)*ry(-.3578)*rz(.2585),Vector3(.029611,-.027676,.009852))
         if weapon=="usp":grasp_l=Transform3D(rx(-.0237)*ry(-.3832)*rz(.2208),Vector3(.027679,-.02731,.008326))
         if large:grasp_l=Transform3D(rx(-.0908)*ry(-.524)*rz(.2141),Vector3(.024942,-.029103,-.00246))
-        # A continuous transfer. The base is the *stationary* support in receiver
-        # space. Mixing two already animated ways to the same point doubles the reach.
+        # The unloaded hand follows a bowed path between stationary contacts.
+        # Keep the glove fixed on the magazine while it is clear of the well.
+        var support:=frame*at_rest*grasp_l
         if service:
-            var base:=frame*at_rest*grasp_l
-            var pick:=gate(reload_t,.004,.161,.695 if racking else .688,.95 if racking else .846)
-            var seat:=gate(reload_t,.004,.161,.774 if racking else .688,.809 if racking else .846)
-            var clear:=gate(reload_t,.191,.326,.537,.649)
+            var seat:=gate(u,.009,.165,.756 if racking else .684,.811 if racking else .853)
+            var clear:=gate(u,.191,.326,.537,.649)
             var height:=lerpf(-.046,.028,clear) if pistol else (lerpf(-.024,.043,clear) if sniper else -.016)
             var q:=Transform3D(ry(-.055)*rx(.037),Vector3(.002,height,-.011))
             if ak:q.origin.z=lerpf(.001,-.018,clear)
@@ -666,34 +677,123 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
             if pistol:free=Transform3D(ry(.083)*rz(.175)*rx(-.062),Vector3(-.00168,.04216,-.01017))
             if large:free=Transform3D(ry(.072)*rz(.002)*rx(-.117),Vector3(.02016,.0484,-.01038))
             q=q.interpolate_with(free,clear)
+            if ak:
+                q=free
+            elif sniper:
+                q.basis=free.basis
+                q.origin.x=free.origin.x
+                q.origin.z+=.011*(1.-clear)
             var attached:Transform3D=gun*tools.mag*q
-            grip_l=base.interpolate_with(attached,seat)
-            var arc:=Vector3(-.052,-.08,.014)
-            if pistol:arc=Vector3(-.063,-.042,-.03)
-            grip_l.origin+=frame.basis*arc*sin(PI*seat)
-            if racking:
-                var lift:=gate(reload_t,.652,.765,.813,.982)
-                var rack:Transform3D=gun*tools.left
-                var hold:=Transform3D(ry(-1.43)*rz(-1.571),Vector3(-.0082,.025,.0051))
-                if ak:hold=Transform3D(ry(-1.373)*rz(-1.34)*rx(-.053),Vector3(-.06028,.01912,.00373))
-                if weapon=="glock":hold=Transform3D(ry(-1.47)*rz(-1.37)*rx(-.117),Vector3(.001,.00716,-.02325))
-                if weapon=="usp":hold=Transform3D(ry(-1.457)*rz(-1.405)*rx(.005),Vector3(-.00004,-.00092,-.02829))
-                if large:hold=Transform3D(ry(-1.47)*rz(-1.495)*rx(.064),Vector3(.00172,-.00028,-.03306))
-                rack.origin+=frame.basis*hold.origin
-                rack.basis=frame.basis*hold.basis
-                grip_l=grip_l.interpolate_with(rack,lift)
-                grip_l.origin+=frame.basis*Vector3(-.053,.025,.014)*sin(PI*lift)
-                rack_hand=lift
-            swap=pick
+            grip_l=support.interpolate_with(attached,seat)
+            var bow:=Vector3(-.057,-.074,.020)
+            if pistol:bow=Vector3(-.078,-.044,-.035)
+            if (ak or weapon=="m4a1") and u<.6:
+                # Drop clear of the lower rail before pulling the index
+                # finger across the fore-end.
+                bow.x*=smoothstep(.087,.245,seat)
+                bow.y-=.016*(1.-smoothstep(.122,.351,seat))
+            if u>.6:bow+=Vector3(-.015,.009,-.016)
+            if sniper:bow+=Vector3(-.037,-.052,-.023)
+            grip_l.origin+=frame.basis*bow*sin(PI*seat)
+            if sniper:
+                grip_l.origin+=frame.basis*Vector3(.003,-.063,-.032)*gate(seat,.0,.134,.206,.55)
+            # Slide the thumb around the spine before the pads close.
+            if ak or weapon=="m4a1":
+                var thumb_lead:=gate(u,.090,.120,.129,.163)
+                if not racking:thumb_lead+=gate(u,.684,.708,.723,.765)
+                grip_l.origin+=frame.basis*(Vector3(-.001,.008,.013) if ak else Vector3(-.002,-.007,.024))*thumb_lead
+                if weapon=="m4a1":
+                    grip_l.origin+=frame.basis*Vector3(-.0012,-.0002,.0014)*gate(u,.207,.227,.259,.281)
+                    var contact_well:=seat*(1.-gate(u,.191,.292,.545,.649))
+                    grip_l.origin+=frame.basis*Vector3(-.006,-.003,.004)*contact_well
+            swap=seat
             mag_hand=seat
         else:
             grip_l=grip_l*grasp_l
             if clip in ["Attach","Detach"]:
-                swap=gate(u,.0,.14,.81,.98)
+                var phase_can:=u if clip=="Attach" else 1.-u
+                swap=gate(phase_can,.006,.178,.821,.992)
                 var silencer:Transform3D=gun*tools.left*Transform3D(ry(-1.54)*rz(1.54),Vector3(.031,.025,.0))
-                grip_l=grip_l.interpolate_with(silencer,swap)
-                grip_l.origin+=frame.basis*Vector3(-.03,-.034,.0)*sin(PI*swap)
+                grip_l=support.interpolate_with(silencer,swap)
+                grip_l.origin+=frame.basis*Vector3(-.052,-.026,.018)*sin(u*PI)*sin(PI*swap)
             if clip=="Inspect":swap=sin(u*PI)*.071
+        var draw:=clip=="Draw" and not sniper
+        if draw or (service and racking):
+            # Support is itself an animated reach. Reconstruct the end socket
+            # during the approach so the two transfer curves do not multiply.
+            var lift:=gate(u,.651,.756,.819,.986)
+            if draw:
+                lift=gate(u,.0,.247,.515,.976)
+                grip_l=support
+            var hold:=Vector3(-.0082,.025,.0051)
+            var grasp:=ry(-1.43)*rz(-1.571)
+            if ak:
+                hold=Vector3(-.06028,.01912,.00373)
+                grasp=ry(-1.373)*rz(-1.34)*rx(-.053)
+            if weapon=="glock":
+                hold=Vector3(.001,.00716,-.02325)
+                grasp=ry(-1.47)*rz(-1.37)*rx(-.117)
+            if weapon=="usp":
+                hold=Vector3(-.00004,-.00092,-.02829)
+                grasp=ry(-1.457)*rz(-1.405)*rx(.005)
+            if large:
+                hold=Vector3(.00172,-.00028,-.03306)
+                grasp=ry(-1.47)*rz(-1.495)*rx(.064)
+            var point:=Vector3(-.038,.018,.053)
+            if pistol:point=Vector3(-.029,.011,.011)
+            if ak:point=Vector3(.046,.011,-.106)
+            # Draw has a different Support origin than ReloadEmpty. Subtract
+            # its neutral point to retain the synchronized bolt displacement.
+            var neutral:=point
+            if draw:
+                neutral=Vector3(-.034,.019,.048)
+                if ak:neutral=Vector3(.038,.010,-.108)
+                if pistol:neutral=Vector3(-.025,.014,.022)
+            var slide_path:=gate(u,.72,.78,.78,.83) if not pistol else 1.-smoothstep(.78,.83,u)
+            if draw:slide_path=gate(u,.25,.42,.42,.56)
+            var travel:=.081
+            if pistol:travel=.042 if large else .031
+            var z:=travel*slide_path
+            var sample:=gate(u,.755,.761,.803,.808)
+            if draw:sample=gate(u,.212,.231,.46,.48)
+            var track:Transform3D=frame.affine_inverse()*gun*tools.left
+            point.z+=lerpf(z,track.origin.z-neutral.z,sample)
+            # Clear the rear sight before the palm rolls off the handle.
+            if weapon=="m4a1":point.y+=(.032-.021*smoothstep(.33,.66,slide_path))*(1.-slide_path)
+            if weapon=="m4a1" and draw:
+                # The ring and little fingers pass above the rear sight
+                # on both arcs. Seat the pads as the handle clears it.
+                point.y+=.015*smoothstep(.41,.78,lift)*(1.-smoothstep(.325,.665,slide_path))
+            if weapon=="m4a1" and not draw:
+                # Approach behind the sight and leave over it, without
+                # moving the hand during contact with the handle.
+                point.z+=.0023*gate(u,.725,.741,.745,.756)
+                point.y+=.013*gate(u,.795,.817,.843,.874)
+            if weapon=="glock":point.y+=.0015
+            var rack:=frame*Transform3D(grasp,point+hold)
+            var returning:bool=u>(.515 if draw else .819)
+            var arc:=Vector3(-.094,.019,.022)
+            if returning or draw:arc=Vector3(-.134,-.005,.014)
+            if pistol:arc=Vector3(-.099,.089,-.010)
+            if ak:arc.y+=.068*smoothstep(.35,.68,lift)
+            if not pistol:
+                # Sweep over the sight and receiver, drop below the fore-end
+                # only after the wrist has cleared the raised hardware.
+                arc.y+=(.121 if ak else .081)*smoothstep(.616,.897,lift)
+                if draw or returning:
+                    arc.x*=smoothstep(.067,.27,lift)
+                else:
+                    grip_l.origin+=frame.basis*Vector3(-.003,-.024,-.009)*gate(u,.65,.667,.683,.708)
+            grip_l=grip_l.interpolate_with(rack,lift)
+            grip_l.origin+=frame.basis*arc*sin(PI*lift)
+            if not pistol and (returning or draw):
+                # The support hand approaches from under the barrel. The
+                # fingers can close only after passing the lower rail.
+                var cradle:=gate(lift,.0,.102,.164,.633)
+                grip_l.origin+=frame.basis*Vector3(.002,-.079,-.050)*cradle
+            rack_hand=lift
+            mag_hand=maxf(mag_hand,lift)
+            swap=mag_hand
         mag = tools.mag
     if blade or grenade:
         grip_l = Transform3D(ry(-.43)*rx(-.2)*rz(.44),root+Vector3(-.209,-.104-.079*throw_amt,-.379-.08*throw_amt))
@@ -750,16 +850,46 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
         opening=maxf(opening,sin(PI*swap)*.435)
         if kind in ["grenade","blade","bomb"]:opening=maxf(opening,.71)
         opening=maxf(opening,action*.84)
-        if rack_hand>0.:opening=maxf(opening,.41*sin(PI*rack_hand))
+        # Leave space for the handle between fingertips and thumb.
+        if rack_hand>0.:opening=maxf(opening,.262*rack_hand)
+        # Allow the pads to unwrap as the magazine reaches its stop.
+        if weapon in ["m4a1","ak47"] and tools.get("clip","") in ["Reload","ReloadEmpty"]:
+            opening=maxf(opening,.32*gate(reload_t,.635,.657,.674,.722))
+            opening=maxf(opening,(.55 if weapon=="ak47" else .426)*gate(reload_t,.086,.117,.138,.165))
+            if weapon=="m4a1" and tools.clip=="Reload":
+                opening=maxf(opening,.426*gate(reload_t,.685,.705,.731,.768))
     elif kind=="grenade":opening=maxf(opening,toss)
     else:opening=maxf(opening,.65*sin(PI*bolt_hand))
     var wrist:Transform3D=pose["Palm"+key]
+    # The radial side stabilises the index. The little-finger side rotates
+    # underneath it while the palm cups, releasing before the wrist departs.
+    var radial:="Radial"+key
+    var ulnar:="Ulnar"+key
+    var opposition:="Oppose"+key
+    var contact:=clampf(1.0-opening*1.98,0.,1.)
+    var compress:=contact*(.76+.18*ready+.06*burst)
+    if s<0:compress=contact*(.84+.16*mag_hand)
+    pressure[1 if s>0 else 0]=compress
+    pose[radial]=wrist*bone_rests[bones[radial]]*Transform3D(ry(-s*.041*opening)*rx(.013*opening),Vector3.ZERO)
+    pose[ulnar]=wrist*bone_rests[bones[ulnar]]*Transform3D(rz(s*(.012*compress-.092*opening))*ry(-s*.087*opening),Vector3.ZERO)
     var names:Array=FINGER_NAMES[1 if s>0 else 0]
     for j in 4:
         var digit:String=names[j][0]
         var mid:String=names[j][1]
         var end:String=names[j][2]
         var f:=opening*(1.-.122*j)
+        # The ulnar fingers peel off first and close last. Stagger the
+        # distal joint only during transfer, never during a held contact.
+        var wave:=.0
+        if detailed and tools.get("clip","") in ["Draw","Reload","ReloadEmpty","Attach","Detach","Fire","FireLast","AimFire"]:
+            var transfer:=swap if s<0 else bolt_hand
+            var phase_hand:=float(tools.get("progress",.0))
+            var outbound:=phase_hand<(.7 if s>0 else .5)
+            if s<0 and rack_hand>.0:
+                transfer=rack_hand
+                outbound=phase_hand<(.515 if tools.clip=="Draw" else .819)
+            wave=sin(TAU*transfer)*sin(PI*transfer)*(1. if outbound else -1.)
+            f=clampf(f+(.039*j-.057)*wave,.0,1.)
         var a:=.0
         var b:=.0
         var c:=.0
@@ -774,6 +904,13 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
                 b=lerpf(.045+.135*pull,-.47,out)
                 c=lerpf(.086+.188*pull,-.735,out)
                 tilt=lerpf(.114 if not pistol else .166,.356,out)
+                if weapon=="m4a1":
+                    # Lead the pad through the guard with the middle joint.
+                    # Drive the fingertip from the animated trigger socket.
+                    a=lerpf(.0618-.006*pull,.029,out)
+                    b=lerpf(.1959+.0517*pull,-.47,out)
+                    c=lerpf(.1616+.1747*pull,-.738,out)
+                    tilt=lerpf(.1053,.356,out)
                 if pistol:
                     var press:=1.-out
                     a+=press*(.283 if weapon=="deagle" else .141)
@@ -810,7 +947,7 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
                     if weapon=="awp":
                         var cradle:=1.-bolt_hand
                         curl_adjust=cradle*[Vector3(.3182,-.1831,-.2031),Vector3(.3649,-.1925,-.2908),Vector3(.4189,.0453,-.079)][j-1]
-                        tilt+=cradle*[.248,.322,.391][j-1]
+                        tilt+=cradle*[.254,.312,.384][j-1]
                     a+=curl_adjust.x
                     b+=curl_adjust.y
                     c+=curl_adjust.z
@@ -846,7 +983,14 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
             c-=.107*rack_hand
             a-=rack_hand*(.022+.012*j)
             if j==3 and pistol:a-=.112*rack_hand
-            if weapon=="ak47":c-=.02*free
+            if weapon=="ak47":
+                c-=.02*free
+                if j==0:a-=.027*free
+            if weapon=="m4a1" and j==2 and tools.get("clip","") in ["Reload","ReloadEmpty"]:
+                a-=.024*(mag_hand-free)*(1.-rack_hand)
+            if weapon=="m4a1":
+                a+=free*[.008,.009,-.032,-.006][j]
+                b+=free*[.014,.011,-.023,.022][j]
             tilt=(.033-.022*j)*(1.-mag_hand)+free*(.04-.029*j)
             if pistol and detailed:
                 var wrap:=Vector4(.0,.0219,.0465,.0601)
@@ -854,8 +998,11 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
                 if weapon=="deagle":wrap=Vector4(.0,-.0858,-.0614,-.015)
                 a+=wrap[j]*curl
                 if j==3:tilt+=(.0258 if weapon=="deagle" else (.0485 if weapon=="usp" else .0678))*curl
+        if s<0 or j!=0:
+            b-=.037*wave
+            c-=.094*wave
         # Flex around the proximal, middle and terminal knuckle independently.
-        var q:Transform3D=wrist*bone_rests[bones[digit]]
+        var q:Transform3D=pose[radial if j<2 else ulnar]*bone_rests[bones[digit]]
         pose[digit]=q*Transform3D(ry(s*(a-.43*f))*rx(tilt+.062*(1.5-j)*f),Vector3.ZERO)
         pose[mid]=pose[digit]*bone_rests[bones[mid]]*Transform3D(ry(s*(b-.82*f)),Vector3.ZERO)
         pose[end]=pose[mid]*bone_rests[bones[end]]*Transform3D(ry(s*(c-.57*f)),Vector3.ZERO)
@@ -875,7 +1022,7 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
             spread=lerpf(-.258,-.09,mag_hand)
         distal=lerpf(.19 if pistol else .04,-.095,mag_hand)
         if detailed and mag_hand>0.:
-            var release:=mag_hand*gate(reload_t,.191,.326,.537,.649)
+            var release:=mag_hand*(gate(reload_t,.191,.326,.537,.649) if pistol else 1.)
             var thumb_angles:=Vector2(-.121,-.127)
             if weapon=="ak47":thumb_angles=Vector2(-.098,-.138)
             if weapon=="awp":thumb_angles=Vector2(-.673,-.154)
@@ -892,6 +1039,12 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
         if weapon=="glock":oppose=-.0169;spread=-.224
         if weapon=="usp":oppose=-.0934;spread=-.2097
         distal=-.1
+    var carrying:=.0
+    if s<0 and weapon=="m4a1":
+        carrying=mag_hand*gate(reload_t,.186,.292,.545,.642)
+        distal+=1.02*carrying
+        oppose+=.046*carrying
+        spread+=.035*carrying
     var bend:=Vector2(oppose+s*.27*opening,spread-s*.27*opening)
     if s<0 and rack_hand>.0:
         var final:=Vector2(-.031,-.08)
@@ -900,7 +1053,18 @@ func digits(s:int,swap:float,burst:float,toss:float) -> void:
         if weapon=="usp":final=Vector2(.826,-.574)
         if weapon=="deagle":final=Vector2(.659,-.631)
         bend=bend.lerp(final,rack_hand)
-    pose[thumb]=wrist*bone_rests[bones[thumb]]*Transform3D(ry(bend.x)*rz(bend.y),Vector3.ZERO)
+    # Lead the thumb with its carpometacarpal joint. Keep the two distal
+    # segments aligned with the authored pad normal when fully loaded.
+    var cmc:=ry(.048*bend.x+.072*s*opening)*rz(.095*bend.y-.046*s*opening)
+    pose[opposition]=wrist*bone_rests[bones[opposition]]*Transform3D(cmc,Vector3.ZERO)
+    pose[thumb]=pose[opposition]*bone_rests[bones[thumb]]*Transform3D(cmc.inverse()*ry(bend.x)*rz(bend.y),Vector3.ZERO)
+    # Bring the base over the magazine, without hinging the entire wrist.
+    if carrying>0.:
+        pose[thumb].origin+=wrist.basis*Vector3(-.0091,-.002,.0005)*carrying
+    if s<0 and weapon=="m4a1" and tools.get("clip","") in ["Reload","ReloadEmpty"]:
+        var lift_out:=gate(reload_t,.545,.626,.652,.669) if tools.clip=="ReloadEmpty" else gate(reload_t,.545,.626,.682,.728)
+        var seat_pad:=gate(reload_t,.111,.144,.189,.29)+lift_out
+        pose[thumb].origin+=wrist.basis*Vector3(-.008,.0,.007)*seat_pad
     if s<0 and weapon=="deagle":
         pose[thumb].origin+=wrist.basis*Vector3(-.005,.002,-.002)*(1.-maxf(rack_hand,mag_hand))
     if s>0 and weapon=="deagle":pose[thumb].origin+=wrist.basis*Vector3(0,-.002,.005)

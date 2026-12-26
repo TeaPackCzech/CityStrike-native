@@ -140,11 +140,11 @@ func run():
         var v=a.body.visual
         var sk=a.body.motion.sk
         var library=v.get_node("AnimationPlayer")
-        check(v.scene_file_path.ends_with(a.body.ROSTER[i]+".glb") and sk.get_bone_count()==48,v.scene_file_path+" 48 bones")
+        check(v.scene_file_path.ends_with(a.body.ROSTER[i]+".glb") and sk.get_bone_count()==54,v.scene_file_path+" 54 bones")
         check(library.get_animation_list().size()==63 and library.has_animation("KneelReload"),"63 clips")
         check(sk.get_bone_parent(sk.find_bone("Tip0R"))==sk.find_bone("Digit0R") and sk.get_bone_parent(sk.find_bone("End0R"))==sk.find_bone("Tip0R") and sk.get_bone_parent(sk.find_bone("ThumbTipL"))==sk.find_bone("ThumbL"),"thumb, linked finger")
         var valid=true
-        for mesh in [a.body.suit,a.body.arms]:
+        for mesh in [a.body.suit,a.body.arms,a.body.gloves,a.body.sleeves_fp]:
             for j in mesh.mesh.get_surface_count():
                 var mat=mesh.get_active_material(j)
                 if mat==null or mat.albedo_texture==null or mat.normal_texture==null or not mat.normal_enabled or mat.roughness_texture==null:valid=false
@@ -195,8 +195,10 @@ func run():
     check(m.pose.Head.origin.y<.36 and not a.alive,"death")
     a.spawn_at(Vector3.ZERO,false)
     check(a.alive and a.body.motion.fallen==0 and a.body.motion.pose.Head.origin.y>1.5,"reset to standing")
-    exercise(a,false)
-    exercise(a,true)
+    for member:CityActor in views:
+        camera.current=true
+        exercise(member,false)
+        exercise(member,true)
     print("WORST ",worst)
     var bad:=[]
     for k in errors:

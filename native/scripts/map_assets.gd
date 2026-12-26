@@ -32,6 +32,7 @@ func request(path:String)->void:
 
 func common(roster:Array,weapons:Array)->void:
     for name in roster:equipment["res://operators/"+name+".glb"]=true
+    equipment["res://operators/fp_hands.glb"]=true
     for name in weapons:equipment["res://weapons/"+name+".glb"]=true
     for path in equipment:request(path)
 
