@@ -16,6 +16,12 @@ var alive := true:
 var health := 100.0
 var armor := 0.0
 var credits := 1200
+var death_age := -1.0
+var death_turn := 0.0
+var replay_hidden := false
+var peer_death_replay := false
+const CORPSE_HOLD := 5.0
+const CORPSE_FADE := 1.0
 var kills := 0
 var deaths := 0
 var played_round := 0
@@ -40,7 +46,12 @@ var reload_left := 0.0
 var fire_was_down := false
 var cadence_overrun := 0.0
 var fire_control := preload("res://weapons/fire_control.gd").new()
+const TAG_DURATION := 0.32
+const TAG_SLOWDOWN := 0.24
+const DAMAGE_FADE := 0.9
 var tag_time := 0.0
+# Left, right, front (top), rear (bottom) in the view at impact.
+var damage_edges := Vector4.ZERO
 var model_kind := ""
 var head: Node3D
 var camera: Camera3D
@@ -148,6 +159,9 @@ func set_local_view(enabled: bool) -> void:
 
 func spawn_at(point: Vector3, carry: bool, facing: float = 0.0) -> void:
     network_motion_active = false
+    death_age = -1.0
+    death_turn = 0.0
+    set_corpse_fade(0.0)
     if not carry:
         default_inventory()
     else:
@@ -157,6 +171,7 @@ func spawn_at(point: Vector3, carry: bool, facing: float = 0.0) -> void:
                 ammunition[id].mag = mini(total, int(equipment[id].magazine))
                 ammunition[id].reserve = maxi(0, total - int(ammunition[id].mag))
     alive = true
+    refresh_visibility()
     health = 100.0
     global_position = point
     velocity = Vector3.ZERO
@@ -175,6 +190,7 @@ func spawn_at(point: Vector3, carry: bool, facing: float = 0.0) -> void:
     knife_recovery = 0.0
     cadence_overrun = 0.0
     tag_time = 0.0
+    damage_edges = Vector4.ZERO
     fire_control.reset()
     fire_control.airborne = false
     fire_control.landing = 0.0
@@ -311,6 +327,7 @@ func step(delta: float, command: Dictionary, move_enabled: bool) -> void:
     if fire_cooldown < 0.000001: fire_cooldown = 0.0
     var item:Dictionary = equipment[equipped]
     tag_time = maxf(0.0,tag_time-delta)
+    fade_damage_edges(delta)
     fire_control.advance(delta,item,crouched)
     if reload_left > 0.0:
         reload_left = maxf(0.0, reload_left - delta)
@@ -347,7 +364,7 @@ func step(delta: float, command: Dictionary, move_enabled: bool) -> void:
     shape_node.position.y = capsule.height * 0.5
     var speed = float(config.crouch_speed) if crouched else (float(config.walk_speed) if command.get("walk", false) else float(config.normal_speed))
     speed *= float(equipment[equipped].get("move_scale", 1.0))
-    speed *= 1.0 - 0.52 * tag_time / 0.28
+    speed *= 1.0 - TAG_SLOWDOWN * tag_time / TAG_DURATION
     var forward = Basis(Vector3.UP, yaw) * Vector3(movement.x, 0.0, movement.y)
     velocity.x = move_toward(velocity.x, forward.x * speed, delta * 28.0)
     velocity.z = move_toward(velocity.z, forward.z * speed, delta * 28.0)
@@ -446,30 +463,55 @@ func current_cone() -> float:
 func eye_position() -> Vector3:
     return head.global_position
 
-func take_hit(damage: float, headshot: bool) -> bool:
+func take_hit(damage: float, headshot: bool, source: Vector3 = Vector3.INF) -> bool:
     if not alive:
         return false
     if headshot:
         damage *= 2.4
     var absorbed = minf(armor, damage * 0.45) if not headshot or has_helmet else 0.0
     armor -= absorbed
-    return apply_damage(damage-absorbed)
+    return apply_damage(damage-absorbed,source,absorbed)
 
-func take_bullet(damage:float, region:String, armor_fraction:float) -> bool:
+func take_bullet(damage:float, region:String, armor_fraction:float, source:Vector3=Vector3.INF) -> bool:
     if not alive: return false
     match region:
         "head": damage *= 4.0
         "stomach": damage *= 1.25
         "legs": damage *= 0.75
+    var armor_before := armor
     if armor>0.0 and region!="legs" and (region!="head" or has_helmet):
         var saved := minf(armor*2.0,damage*(1.0-armor_fraction))
         armor = maxf(0.0, armor-saved*0.5)
         damage -= saved
     var loss := floorf(damage)
-    if loss>0.0: tag_time = maxf(tag_time,clampf(loss*0.009,0.09,0.28))
-    return apply_damage(loss)
+    return apply_damage(loss,source,armor_before-armor)
 
-func apply_damage(loss:float) -> bool:
+func register_damage(impact:float, source:Vector3) -> void:
+    tag_time = TAG_DURATION
+    var strength := clampf(0.62 + impact*0.012,0.62,1.0)
+    var weights := Vector4.ONE*0.5
+    if source.is_finite():
+        var relative := Basis(Vector3.UP,-yaw)*(source-global_position)
+        var horizontal := Vector2(relative.x,relative.z)
+        if horizontal.length_squared()>0.0001:
+            horizontal = horizontal.normalized()
+            # Strongly favor the nearest cardinal edge; blend on diagonals.
+            var x := horizontal.x*absf(horizontal.x)
+            var z := horizontal.y*absf(horizontal.y)
+            weights = Vector4(maxf(-x,0.0),maxf(x,0.0),maxf(-z,0.0),maxf(z,0.0))
+            weights /= maxf(absf(x),absf(z))
+    for i in 4:
+        var pulse := strength*weights[i]
+        damage_edges[i] = minf(1.0,maxf(damage_edges[i],pulse)+minf(damage_edges[i],pulse)*0.45)
+
+func fade_damage_edges(delta:float) -> void:
+    for i in 4:
+        damage_edges[i] = move_toward(damage_edges[i],0.0,delta*DAMAGE_FADE)
+
+func apply_damage(loss:float, source:Vector3=Vector3.INF, armor_loss:float=0.0) -> bool:
+    if not alive: return false
+    if loss>0.0 or armor_loss>0.0:
+        register_damage(loss+armor_loss,source)
     health = maxf(0.0,health-loss)
     if loss>0.0: body.hit()
     if health <= 0.0:
@@ -481,8 +523,30 @@ func apply_damage(loss:float) -> bool:
         return true
     return false
 
+func begin_death(direction:Vector3) -> void:
+    death_age = 0.0
+    var horizontal := Vector2(direction.x,direction.z)
+    death_turn = angle_difference(yaw,atan2(horizontal.x,horizontal.y)) if horizontal.length_squared()>0.0001 else 0.0
+    domination_buy_until = 0.0
+    refresh_visibility()
+
+func refresh_visibility() -> void:
+    visible = not replay_hidden and (alive or (death_age >= 0.0 and death_age < CORPSE_HOLD + CORPSE_FADE))
+
+func set_corpse_fade(amount:float) -> void:
+    for node in body.find_children("*","MeshInstance3D",true,false):
+        var mesh := node as MeshInstance3D
+        mesh.transparency = amount
+
+func advance_corpse(delta:float) -> void:
+    if alive or death_age < 0.0: return
+    death_age += delta
+    refresh_visibility()
+    if visible and death_age >= CORPSE_HOLD:
+        set_corpse_fade(clampf((death_age-CORPSE_HOLD)/CORPSE_FADE,0.0,1.0))
+
 func snapshot() -> Dictionary:
-    return {"id":actor_id,"team":team,"name":display_name,"bot":bot,"pos":global_position,"vel":velocity,"yaw":yaw,"pitch":pitch,"alive":alive,"health":health,"armor":armor,"credits":credits,"equipped":equipped,"inventory":inventory,"ammo":ammunition,"reload":reload_left,"kills":kills,"deaths":deaths,"crouched":crouched,"kit":has_kit,"helmet":has_helmet,"nightvision":nightvision,"flash":flash_left,"weapon_state":handling.snapshot(),"operator_pose":body.snapshot()}
+    return {"id":actor_id,"team":team,"name":display_name,"bot":bot,"pos":global_position,"vel":velocity,"yaw":yaw,"pitch":pitch,"alive":alive,"health":health,"armor":armor,"credits":credits,"equipped":equipped,"inventory":inventory,"ammo":ammunition,"reload":reload_left,"kills":kills,"deaths":deaths,"crouched":crouched,"kit":has_kit,"helmet":has_helmet,"nightvision":nightvision,"flash":flash_left,"damage_edges":damage_edges,"weapon_state":handling.snapshot(),"operator_pose":body.snapshot(),"death_age":death_age,"death_turn":death_turn}
 
 func receive_network_motion(s: Dictionary) -> void:
     var point: Vector3 = s.pos
@@ -522,7 +586,12 @@ func apply_snapshot(s: Dictionary, preserve_motion: bool = false) -> void:
         network_motion_active = false
         global_position = s.pos
         velocity = s.vel
+    var previously_alive := alive
     alive = bool(s.alive)
+    death_age = float(s.get("death_age",-1.0))
+    death_turn = float(s.get("death_turn",0.0))
+    if alive and not previously_alive: set_corpse_fade(0.0)
+    refresh_visibility()
     health = float(s.health)
     armor = float(s.armor)
     credits = int(s.credits)
@@ -536,6 +605,7 @@ func apply_snapshot(s: Dictionary, preserve_motion: bool = false) -> void:
     has_helmet = bool(s.helmet)
     nightvision = bool(s.nightvision)
     flash_left = float(s.flash)
+    damage_edges = s.get("damage_edges",Vector4.ZERO) if alive else Vector4.ZERO
     equipped = str(s.equipped)
     if not preserve_motion: head.position.y = 1.04 if crouched else 1.66
     mount.visible = local_view and alive
@@ -545,6 +615,7 @@ func apply_snapshot(s: Dictionary, preserve_motion: bool = false) -> void:
     handling.apply(s.get("weapon_state",[]))
     if not preserve_motion: set_look(yaw if local_view else float(s.yaw),pitch if local_view else float(s.pitch))
     body.sync(s.get("operator_pose",[]))
+    if not alive and death_age>=CORPSE_HOLD: set_corpse_fade(clampf((death_age-CORPSE_HOLD)/CORPSE_FADE,0.0,1.0))
 
 func _process(delta:float) -> void:
     if network_motion_active: advance_network_motion(delta)

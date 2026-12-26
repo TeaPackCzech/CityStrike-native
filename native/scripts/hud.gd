@@ -14,6 +14,18 @@ var skin := Otisk.new()
 var home_index:=0
 var setup_view:Control
 var lan_view:Control
+var join_view:Control
+var join_team_page:Control
+var join_skin_page:Control
+var join_wait_page:Control
+var join_team_counts:Array[Label]=[]
+var join_skin_buttons:Array[Button]=[]
+var join_status:Label
+var join_side_title:Label
+var join_wait_text:Label
+var join_preview
+var join_team_index := 0
+var join_skin_index := 0
 var home_view:Control
 var loading_view:Control
 var setup_title:Label
@@ -48,6 +60,7 @@ var root: Control
 var menu: Control
 var profile_view: Control
 var player_markers: Control
+var death_caption:Label
 const PlayerProfile = preload("res://scripts/player_profile.gd")
 var main_actions: VBoxContainer
 var match_setup: VBoxContainer
@@ -110,6 +123,7 @@ var feed_timer := 0.0
 var crosshair: Control
 var scope: Control
 var white_flash: ColorRect
+var damage_overlay: ColorRect
 var night_overlay: ColorRect
 var team_titles:Array[Label]=[]
 var board_rows: Array=[[],[]]
@@ -278,6 +292,7 @@ func _unhandled_input(event:InputEvent):
     if not menu.visible or loading_view.visible or settings_panel.visible or not (event is InputEventKey and event.pressed):return
     if event.is_action_pressed("escape"):
         if credits_panel.visible:credits_panel.hide()
+        elif join_view.visible:back_join()
         elif match_setup.visible and selected_online:show_connection()
         else:show_main_actions()
     elif main_actions.is_visible_in_tree() and not credits_panel.visible:
@@ -481,12 +496,13 @@ func build_menu() -> void:
             address.caret_column=address.text.length())
     connection_setup.add_child(saved_servers)
     address=LineEdit.new();address.placeholder_text="IP adresa serveru";address.text="127.0.0.1";address.custom_minimum_size.y=45
-    address.text_submitted.connect(func(value):game.join_session(value))
+    address.text_submitted.connect(func(value):game.join_session(value,true))
     connection_setup.add_child(address)
-    join_button=button("Připojit",func():game.join_session(address.text));connection_setup.add_child(join_button)
+    join_button=button("Připojit",func():game.join_session(address.text,true));connection_setup.add_child(join_button)
     join_button.focus_mode=Control.FOCUS_ALL
     refresh_saved_servers()
     connection_setup.add_child(button("Zpět",show_main_actions))
+    build_join_selection()
     menu_status=label("",15,ACCENT,true)
     menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     menu_status.add_theme_stylebox_override("normal",skin.box(PAPER,INK,10,5))
@@ -507,6 +523,126 @@ func build_menu() -> void:
     bar.add_theme_stylebox_override("fill",skin.box(ACCENT,Color.TRANSPARENT,0,0))
     load_box.add_child(bar)
     loading_view.hide()
+
+func build_join_selection() -> void:
+    join_view=block(menu,Vector4(0,0,1,1),Vector4.ZERO)
+    skin.shade(join_view,.82)
+    var canvas:=frame(join_view)
+    heading(canvas,"VSTUP DO ZÁPASU","CITYSTRIKE    /    LAN",back_join)
+    mark(canvas)
+    join_team_page=block(canvas,Vector4(0,0,1,1),Vector4.ZERO)
+    var title:=label("VYBER STRANU",32)
+    join_team_page.add_child(title)
+    title.position=Vector2(0,130)
+    for i in 2:
+        var x:=float(i)*668.0
+        var card:=panel(join_team_page,Vector4.ZERO,Vector4(x,198,x+630,581))
+        card.add_theme_stylebox_override("panel",skin.sheet(32,32))
+        var content:=column(card,22)
+        content.alignment=BoxContainer.ALIGNMENT_CENTER
+        var team_color:=Otisk.BLUE if i==0 else Otisk.RED
+        content.add_child(label("CT" if i==0 else "T",64,team_color))
+        content.add_child(label("POLICIE" if i==0 else "TERORISTÉ",32,TEXT))
+        var count:=label("",20,MUTED)
+        join_team_counts.append(count)
+        content.add_child(count)
+        var choose:=button("Vybrat CT   →" if i==0 else "Vybrat teroristy   →",func():show_join_skin(i),true)
+        choose.focus_mode=Control.FOCUS_ALL
+        content.add_child(choose)
+    join_status=label("",21,TEXT)
+    join_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    join_team_page.add_child(join_status)
+    place(join_status,Vector4.ZERO,Vector4(0,619,1298,700))
+    join_skin_page=block(canvas,Vector4(0,0,1,1),Vector4.ZERO)
+    var left:=panel(join_skin_page,Vector4.ZERO,Vector4(0,125,630,778))
+    left.add_theme_stylebox_override("panel",skin.sheet(32,32))
+    var options:=column(left,22)
+    join_side_title=label("",20,MUTED)
+    options.add_child(join_side_title)
+    options.add_child(label("VYBER SKIN",39))
+    for i in 2:
+        var choice:=button("",func():select_join_skin(i))
+        choice.custom_minimum_size.y=84
+        choice.focus_mode=Control.FOCUS_ALL
+        choice.add_theme_font_size_override("font_size",28)
+        join_skin_buttons.append(choice)
+        options.add_child(choice)
+    var spacer:=Control.new()
+    spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL
+    options.add_child(spacer)
+    options.add_child(button("Změnit stranu",func():show_join_team()))
+    var confirm:=button("Připojit do zápasu   →",func():
+        game.confirm_join_identity(CityRules.DEFENDERS if join_team_index==0 else CityRules.ATTACKERS,join_skin_index),true)
+    confirm.focus_mode=Control.FOCUS_ALL
+    options.add_child(confirm)
+    var right:=panel(join_skin_page,Vector4.ZERO,Vector4(668,125,1298,778))
+    right.add_theme_stylebox_override("panel",skin.sheet(24,24))
+    var preview_frame:=Control.new()
+    right.add_child(preview_frame)
+    preview_frame.clip_contents=true
+    preview_frame.draw.connect(func():
+        preview_frame.draw_rect(Rect2(Vector2.ZERO,preview_frame.size),Color("e4cbaa"))
+        var team_color:=Otisk.BLUE if join_team_index==0 else Otisk.RED
+        preview_frame.draw_circle(preview_frame.size*.5,minf(preview_frame.size.x,preview_frame.size.y)*.413,team_color))
+    join_preview=preload("res://scripts/operator_preview.gd").new()
+    preview_frame.add_child(join_preview)
+    join_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    skin.print_photo(join_preview)
+    join_wait_page=block(canvas,Vector4(0,0,1,1),Vector4.ZERO)
+    var waiting:=panel(join_wait_page,Vector4.ZERO,Vector4(0,198,630,490))
+    var waiting_content:=column(waiting,20)
+    waiting_content.alignment=BoxContainer.ALIGNMENT_CENTER
+    join_wait_text=label("PŘIPOJUJI SE",32,TEXT,true)
+    waiting_content.add_child(join_wait_text)
+    waiting_content.add_child(button("Zrušit připojení",func():game.leave_session()))
+    join_view.hide()
+
+func show_join_view() -> void:
+    home_view.hide()
+    setup_view.hide()
+    lan_view.hide()
+    join_view.show()
+    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func show_join_options(offer:Dictionary) -> void:
+    for i in 2:
+        var count:int=offer.humans.get(CityRules.DEFENDERS if i==0 else CityRules.ATTACKERS,0)
+        join_team_counts[i].text="%d / %d hráčů" % [count,int(offer.limit)]
+    join_status.text=str(offer.get("reason",""))
+    show_join_team()
+
+func show_join_team() -> void:
+    show_join_view()
+    join_wait_page.hide()
+    join_skin_page.hide()
+    join_team_page.show()
+
+func show_join_skin(team_index:int) -> void:
+    join_team_index=team_index
+    join_side_title.text="CT   /   POLICIE" if team_index==0 else "T   /   TERORISTÉ"
+    join_side_title.add_theme_color_override("font_color",Otisk.BLUE if team_index==0 else Otisk.RED)
+    var names: Array = ["Štít","Filtr"] if team_index==0 else ["Zmije","Mráz"]
+    for i in 2: join_skin_buttons[i].text=names[i]
+    join_team_page.hide()
+    join_skin_page.show()
+    join_preview.get_parent().queue_redraw()
+    select_join_skin(game.settings.values.player_skin)
+
+func select_join_skin(index:int) -> void:
+    join_skin_index=index
+    for i in 2: skin.paint(join_skin_buttons[i],i==index)
+    if DisplayServer.get_name()!="headless": join_preview.select(join_team_index,index)
+
+func show_join_waiting(connecting:bool=false) -> void:
+    show_join_view()
+    join_skin_page.hide()
+    join_team_page.hide()
+    join_wait_page.show()
+    join_wait_text.text="PŘIPOJUJI SE" if connecting else "ČEKÁM NA NASAZENÍ"
+
+func back_join() -> void:
+    if join_skin_page.visible: show_join_team()
+    else: game.leave_session()
 
 func option_row(title:String) -> HBoxContainer:
     match_setup.add_child(HSeparator.new())
@@ -583,6 +719,7 @@ func refresh_operator_selection() -> void:
 
 func show_main_actions() -> void:
     if is_instance_valid(profile_view): profile_view.hide()
+    if is_instance_valid(join_view): join_view.hide()
     home_view.show()
     setup_view.hide()
     lan_view.hide()
@@ -736,7 +873,7 @@ func stop_audio() -> void:
 func quit_game() -> void:
     if quitting:return
     quitting=true
-    if game.active:game.leave_session()
+    if game.active or game.networked:game.leave_session()
     game.set_physics_process(false)
     stop_audio()
     await get_tree().create_timer(.40).timeout
@@ -958,6 +1095,16 @@ func build_hud() -> void:
     for rect in [Rect2(-11,-1,7,2),Rect2(4,-1,7,2),Rect2(-1,-11,2,7),Rect2(-1,4,2,7),Rect2(-1,-1,2,2)]:
         var c:=ColorRect.new();c.color=Color(0.89,0.98,0.91,0.87);c.mouse_filter=Control.MOUSE_FILTER_IGNORE;c.position=rect.position;c.size=rect.size;crosshair.add_child(c)
     night_overlay=ColorRect.new();ingame.add_child(night_overlay);night_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);night_overlay.color=Color(0.14,0.75,0.28,0.13);night_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE;night_overlay.hide()
+    damage_overlay=ColorRect.new()
+    ingame.add_child(damage_overlay)
+    # Render above the optics and scene, below the rest of the HUD.
+    ingame.move_child(damage_overlay,1)
+    damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    damage_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    var blood_material := ShaderMaterial.new()
+    blood_material.shader=preload("res://scripts/damage_blood.gdshader")
+    damage_overlay.material=blood_material
+    damage_overlay.hide()
     white_flash=ColorRect.new();ingame.add_child(white_flash);white_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);white_flash.color=Color(1,1,1,0);white_flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
     domination_overlay=preload("res://scripts/domination/overlay.gd").new()
     domination_overlay.game=game
@@ -974,6 +1121,12 @@ func build_hud() -> void:
     deployment=preload("res://scripts/domination/deployment.gd").new()
     ingame.add_child(deployment)
     deployment.setup(self)
+    death_caption=label("",24,PAPER,true)
+    death_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    death_caption.add_theme_stylebox_override("normal",skin.box(INK,Color.TRANSPARENT,16,6))
+    ingame.add_child(death_caption)
+    place(death_caption,Vector4(.5,.18,.5,.18),Vector4(-270,-22,270,24))
+    death_caption.hide()
     result_view=panel(ingame,Vector4(.5,.32,.5,.32),Vector4(-357,-78,357,78))
     result_view.add_theme_stylebox_override("panel",skin.sheet(20,14))
     var outcome:=column(result_view,3)
@@ -1331,6 +1484,7 @@ func show_game() -> void:
         radar_caption.text=Otisk.PLACES[i] if i>=0 else game.arena.map_title
     stats.queue_redraw()
     deployment.hide()
+    death_caption.hide()
     deployment.state=null
     domination_overlay.visible=dom
     top_panel.visible=not dom
@@ -1348,6 +1502,7 @@ func show_game() -> void:
     feed.get_parent().hide()
     night_on=false
     night_overlay.hide()
+    damage_overlay.hide()
     menu.hide();ingame.show();shop.hide();pause_panel.hide();shop_open=false;paused=false
     settings_panel.hide();credits_panel.hide();menu_music.stop()
     Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -1415,15 +1570,27 @@ func update_game(delta:float) -> void:
     var phases=["ČEKÁNÍ","NÁKUPNÍ FÁZE","KOLO PROBÍHÁ","BOMBA POLOŽENA","KONEC KOLA","KONEC ZÁPASU"]
     phase_text.text="KOLO %d · %s" % [int(state.get("round",0)),phases[clampi(phase,0,phases.size()-1)]]
     if phase==CityRules.Phase.COMBAT:phase_text.text="KOLO  %02d" % int(state.get("round",0))
-    buy_hint.visible=bool(state.get("can_buy_local",false))
+    var local:CityActor = game.local_actor()
+    var replaying:bool = game.death_replay.active()
+    var edges := Vector4.ZERO
+    if local and local.alive and not game.observing and not replaying:
+        edges=local.damage_edges
+    damage_overlay.visible=edges.length_squared()>0.0001 and not paused
+    if damage_overlay.visible:
+        (damage_overlay.material as ShaderMaterial).set_shader_parameter("edges",edges)
+    buy_hint.visible=bool(state.get("can_buy_local",false)) and not replaying
     buy_hint.text=game.settings.action_text("shop")+("  %.1f s" % float(state.get("buy_remaining",0.0)) if game.domination else "  NÁKUP")
     if shop_open and not buy_hint.visible:close_shop()
+    death_caption.visible=replaying
+    if replaying:
+        death_caption.text="ZABIL TĚ   %s" % game.death_replay.killer_name
+        if game.death_replay.playing: death_caption.text="KILLCAM   /   %s   ·   %.1f s" % [game.death_replay.killer_name,maxf(0.0,5.0-game.death_replay.elapsed(game))]
     if game.domination:
-        var show_map:bool = not game.observing and phase!=CityRules.Phase.MATCH_RESULT and (not actor or not actor.alive)
-        deployment.refresh(actor,show_map)
-        var desired = Input.MOUSE_MODE_VISIBLE if paused or shop_open or show_map else Input.MOUSE_MODE_CAPTURED
+        var show_map:bool = not game.observing and not replaying and phase!=CityRules.Phase.MATCH_RESULT and (not local or not local.alive)
+        deployment.refresh(local,show_map)
+        var desired = Input.MOUSE_MODE_VISIBLE if paused or shop_open or show_map or settings_panel.visible else Input.MOUSE_MODE_CAPTURED
         if Input.mouse_mode!=desired: Input.mouse_mode=desired
-    player_markers.visible=actor!=null and actor.alive and not paused and not shop_open
+    player_markers.visible=actor!=null and actor.alive and not paused and not shop_open and not replaying
     player_markers.queue_redraw()
     if actor:
         var hp:=str(int(actor.health))
@@ -1477,7 +1644,7 @@ func update_game(delta:float) -> void:
         scope.hide()
         crosshair.hide()
         buy_hint.hide()
-    result_view.visible=phase in [CityRules.Phase.ROUND_RESULT,CityRules.Phase.MATCH_RESULT]
+    result_view.visible=not replaying and phase in [CityRules.Phase.ROUND_RESULT,CityRules.Phase.MATCH_RESULT]
     if result_view.visible:
         var team:=int(state.get("winner",0))
         var winner:String=["REMÍZA","","OBRÁNCI","ÚTOČNÍCI"][team]

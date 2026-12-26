@@ -13,6 +13,7 @@ var bases:Dictionary = Rules.BASES
 var labels:Array = Rules.LABELS
 var flags:Array[Flag] = []
 var slots:Dictionary = {}
+var contested_slots:Dictionary = {}
 var respawn_at:Dictionary = {}
 var assignments:Dictionary = {}
 var lane_cost:Array = []
@@ -54,6 +55,12 @@ func build(controller) -> bool:
         print("Spawn group ",key," slots ",slots[key].size())
         if slots[key].size() < Rules.MAX_TEAM:
             push_error("Domination spawn group %d has only %d positions" % [key,slots[key].size()])
+            return false
+    for i in centers.size():
+        contested_slots[i] = distant_spawn_slots(arena,i)
+        print("Contested spawn group ",i," slots ",contested_slots[i].size())
+        if contested_slots[i].size() < Rules.MAX_TEAM:
+            push_error("Domination contested spawn group %d has only %d positions" % [i,contested_slots[i].size()])
             return false
     # Walking distance matters here. Some short lines on the map cross a block.
     var nav := arena.navigation
@@ -107,6 +114,38 @@ func spawn_slots(arena:CityArena, point:Vector3, radius:float) -> Array[Vector3]
                 if result.size()>=Rules.MAX_TEAM:break
     return result
 
+func distant_spawn_slots(arena:CityArena, index:int) -> Array[Vector3]:
+    var result:Array[Vector3] = []
+    var nav := arena.navigation
+    var point := centers[index]
+    # Walk the baked graph from a verified regular spawn. This keeps the
+    # outer positions connected to the flag even when a building blocks it.
+    var start := nav.get_closest_point(slots[index][0])
+    var queue:Array[int] = [start]
+    var visited := {start:true}
+    var cursor := 0
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = .34
+    capsule.height = 1.82
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = capsule
+    query.collision_mask = CityArena.PLAYER_COLLISION_MASK
+    var space := arena.get_world_3d().direct_space_state
+    while cursor < queue.size():
+        var id := queue[cursor]
+        cursor += 1
+        for neighbor in nav.get_point_connections(id):
+            if not visited.has(neighbor):
+                visited[neighbor] = true
+                queue.append(neighbor)
+        var p := nav.get_point_position(id)
+        var distance := Vector2(p.x-point.x,p.z-point.z).length()
+        if distance < Rules.DISTANT_SPAWN_MIN or distance > Rules.DISTANT_SPAWN_MAX or site_at(p)>=0: continue
+        if result.any(func(other:Vector3):return other.distance_squared_to(p)<1.25*1.25): continue
+        query.transform = Transform3D(Basis.IDENTITY,p+Vector3.UP*.91)
+        if space.intersect_shape(query,1).is_empty(): result.append(p)
+    return result
+
 func site_at(p:Vector3) -> int:
     for i in centers.size():
         var diff := p-centers[i]
@@ -121,7 +160,8 @@ func paint() -> void:
 func bench(actor:CityActor, delay:float = 0.0) -> void:
     actor.alive = false
     actor.collision_layer = 0
-    actor.visible = false
+    actor.domination_buy_until = 0.0
+    actor.refresh_visibility()
     actor.mount.hide()
     actor.health = 0
     actor.flash_left = 0
@@ -144,7 +184,14 @@ func wait_left(id:int) -> float:
 func deploy(actor:CityActor, index:int) -> bool:
     if not game.is_host or not game.active or actor == null or actor.alive or wait_left(actor.actor_id)>0.00001: return false
     if game.rules.phase not in [CityRules.Phase.WAITING,CityRules.Phase.COMBAT] or not state.can_spawn(actor.team,index): return false
-    var group:Array = slots[-actor.team if index==Rules.BASE else index]
+    var distant := state.uses_distant_spawn(actor.team,index)
+    # Occupancy can change between the previous tick and a deployment RPC.
+    if index != Rules.BASE and not distant:
+        for other:CityActor in game.players.values():
+            if other.alive and other.team!=actor.team and site_at(other.global_position)==index:
+                distant = true
+                break
+    var group:Array = contested_slots[index] if distant else slots[-actor.team if index==Rules.BASE else index]
     var best := -INF
     var spawn := Vector3.ZERO
     for p:Vector3 in group:
@@ -171,7 +218,7 @@ func deploy(actor:CityActor, index:int) -> bool:
     actor.last_purchases.clear()
     actor.domination_buy_until = game.now + 12.0
     if actor.bot:
-        actor.domination_loadout = {"primary":"carbine" if actor.team==2 else "assault","secondary":"quiet" if actor.team==2 else "burst","grenades":["frag","flash"],"armor":true}
+        actor.domination_loadout = game.bot_tactics.loadout(game,actor)
     var kit := Profile.normalize(actor.domination_loadout,0,game.equipment)
     actor.inventory = {"primary":kit.primary,"secondary":kit.secondary,"melee":"utility"}
     actor.ammunition.clear()
@@ -197,6 +244,7 @@ func prepare() -> void:
     if rules.phase == CityRules.Phase.MATCH_RESULT:
         if game.now < rules.deadline: return
         rules.reset()
+        game.death_replay.reset(game)
         game.clear_round_objects()
         state = Rules.new()
         rally.clear()
@@ -204,6 +252,7 @@ func prepare() -> void:
         for a:CityActor in game.players.values():
             a.kills = 0
             a.deaths = 0
+            a.death_age = -1.0
             a.credits = 5000
             bench(a)
         paint()
@@ -225,13 +274,14 @@ func prepare() -> void:
             var origin := Rules.BASE
             var distance := INF
             for i in centers.size():
-                if state.owners[i] != actor.team: continue
+                if not state.can_spawn(actor.team,i): continue
                 var risk := state.count(5-actor.team,i)*25.0
                 var cost:float = lane_cost[i][goal]+risk
+                if state.uses_distant_spawn(actor.team,i): cost += Rules.DISTANT_SPAWN_MIN
                 if cost < distance:
                     origin = i
                     distance = cost
-            if deploy(actor,origin):
+            if deploy(actor,origin) or (origin!=Rules.BASE and deploy(actor,Rules.BASE)):
                 assignments[actor.actor_id] = goal
 
 func grenade_count(actor:CityActor) -> int:

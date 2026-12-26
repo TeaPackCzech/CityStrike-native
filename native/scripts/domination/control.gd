@@ -8,6 +8,8 @@ const SWEEP := 10.0
 const CAPTURE := 8.0
 const NEUTRALIZE := 6.0
 const RESPAWN := 6.0
+const DISTANT_SPAWN_MIN := 30.0
+const DISTANT_SPAWN_MAX := 50.0
 const MAX_TEAM := CityRules.MAX_TEAM
 const BASE := -1
 const LABELS := ["Šaffova", "Nám. B. Martinů", "Kostelní", "Hradební", "Palackého nám."]
@@ -36,6 +38,11 @@ func count(team:int, index:int) -> int:
 
 func can_spawn(team:int, index:int) -> bool:
     return team in [2,3] and (index == BASE or (index >= 0 and index < owners.size() and owners[index] == team))
+
+# An owned flag remains deployable during neutralization. Use the outer
+# positions until the flag is secure and has been raised fully again.
+func uses_distant_spawn(team:int, index:int) -> bool:
+    return index >= 0 and can_spawn(team,index) and (count(5-team,index)>0 or absf(meters[index])<1.0-EPS)
 
 func full_control() -> int:
     return owners[0] if owners.count(owners[0]) == owners.size() else 0

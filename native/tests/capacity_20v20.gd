@@ -47,7 +47,9 @@ func run() -> void:
                     check(group.size()>=20 and clear_capsules(group,actor),map+" spawn "+str(key)+" clear capacity "+str(group.size()))
                     for team in [2,3]:
                         if key<0 and key!=-team:continue
-                        if key>=0:battle.state.owners[key]=team
+                        if key>=0:
+                            battle.state.owners[key]=team
+                            battle.state.meters[key]=1.0 if team==2 else -1.0
                         var count:=0
                         for player:CityActor in game.players.values():
                             if player.team==team and battle.deploy(player,maxi(key,-1)):count+=1

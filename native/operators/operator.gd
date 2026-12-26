@@ -180,6 +180,7 @@ func advance(dt:float) -> void:
     var shadow:=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if first else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     if arms.cast_shadow!=shadow: arms.cast_shadow=shadow
     var frame:Transform3D=(actor.head.transform*actor.camera.transform).translated_local(Vector3(0,-1.66,0)) if first else Transform3D.IDENTITY
+    m.fall_angle = actor.death_turn if not actor.alive else 0.0
     if visual.transform!=frame: visual.transform=frame
     var local:Vector3=actor.basis.inverse()*actor.velocity
     var speed:=Vector2(local.x,local.z).length() if actor.alive else 0.0
@@ -218,7 +219,7 @@ func advance(dt:float) -> void:
     m.gait.phase=m.cycle
     m.gait.configure_action(dt,grounded,local.y,actor.crouched,m.motion,actor.alive and not first)
     pivot(dt,speed)
-    m.ads=layer.aim
+    m.ads=layer.aim if actor.alive else 0.0
     m.action=move_toward(m.action,1.0 if using_item and actor.alive else .0,dt*5.7)
     m.pitch=0.0 if first else actor.pitch
     var duration:float=actor.equipment[actor.equipped].get("reload",0.0)

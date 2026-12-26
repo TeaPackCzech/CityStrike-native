@@ -7,8 +7,8 @@ const SHOTS := ["Fire", "FireLast", "FireSuppressed", "Burst"]
 const SOUNDS := {
     "Draw": [[0.10,"draw"],[0.42,"rack"]],
     "Holster": [[0.16,"holster"]],
-    "Reload": [[0.16,"release"],[0.26,"out"],[0.65,"in"]],
-    "ReloadEmpty": [[0.16,"release"],[0.26,"out"],[0.65,"in"]],
+    "Reload": [[0.16,"release"],[0.26,"out"],[0.44,"inspect"],[0.65,"in"],[0.92,"aim"]],
+    "ReloadEmpty": [[0.16,"release"],[0.26,"out"],[0.44,"inspect"],[0.65,"in"],[0.92,"aim"]],
     "Attach": [[0.34,"in"],[0.42,"thread"],[0.59,"thread"],[0.74,"thread"]],
     "Detach": [[0.20,"thread"],[0.36,"thread"],[0.51,"thread"],[0.68,"out"]],
     "BurstOn": [[0.48,"switch"]], "BurstOff": [[0.48,"switch"]],

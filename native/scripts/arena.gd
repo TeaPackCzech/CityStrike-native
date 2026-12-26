@@ -5,6 +5,7 @@ var map_id := "policka"
 var map_title := "Polička · Palackého náměstí"
 var navigation := AStar3D.new()
 var navigation_cells:Dictionary={}
+var route_ids:Dictionary[Vector3,int]={}
 # The parked arena retains immutable static geometry and its AStar graph.
 # Limit the route cache so repeated matches do not grow it indefinitely.
 const NAVIGATION_CACHE_LIMIT:=256
@@ -136,6 +137,7 @@ func finalize() -> bool:
     navigation_capsule.height=1.80
     navigation.reserve_space(raw_points.size())
     navigation_cells.clear()
+    route_ids.clear()
     site_connectors.clear()
     navigation_paths.clear()
     radar_segments.clear()
@@ -144,6 +146,7 @@ func finalize() -> bool:
         var v = ground_at(float(p[0]), float(p[1]))
         if v.y > -90.0:
             navigation.add_point(i, v + Vector3.UP * 0.07)
+            route_ids[navigation.get_point_position(i)]=i
             var cell=navigation_cell(v)
             if not navigation_cells.has(cell): navigation_cells[cell]=[]
             navigation_cells[cell].append(i)
@@ -325,7 +328,7 @@ func closest_reachable_point(point:Vector3) -> int:
         if walk_connector_clear(point,navigation.get_point_position(id)):return id
     return -1
 
-func path_between(origin: Vector3, target: Vector3) -> PackedVector3Array:
+func path_between(origin: Vector3, target: Vector3, costs:Dictionary={}) -> PackedVector3Array:
     if navigation.get_point_count() < 2:
         return PackedVector3Array([target])
     if origin.distance_to(target)<5.0 and walk_connector_clear(origin,target):return PackedVector3Array([target])
@@ -340,7 +343,14 @@ func path_between(origin: Vector3, target: Vector3) -> PackedVector3Array:
     if a<0 or b<0:return PackedVector3Array()
     var key:=Vector2i(a,b)
     var path:PackedVector3Array
-    if navigation_paths.has(key):
+    if not costs.is_empty():
+        # A synchronous query. Never put individual decisions in the shared
+        # shortest-path cache or leave the next query with modified costs.
+        for id in costs: navigation.set_point_weight_scale(id,1.0+costs[id])
+        path=navigation.get_point_path(a,b)
+        for id in costs: navigation.set_point_weight_scale(id,1.0)
+        if path.is_empty(): return path
+    elif navigation_paths.has(key):
         path=navigation_paths[key].duplicate()
     else:
         path=navigation.get_point_path(a,b)

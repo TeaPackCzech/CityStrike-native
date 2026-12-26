@@ -106,8 +106,9 @@ func refresh(actor:CityActor, show_map:bool) -> void:
         kit_price.text="Server spravuje výbavu a kredity"
     deploy.disabled = delay>.00001 or not state.can_spawn(team,selected)
     if delay>.00001: deploy.text = "Nasazení za %.1f s" % delay
-    elif deploy.disabled: deploy.text = "Vyber vlastní stanoviště"
+    elif deploy.disabled: deploy.text = "Bod je nedostupný"
     else: deploy.text = "NASADIT   /   "+("ZÁKLADNA" if selected==Rules.BASE else "ABCDE"[selected])
+    if not deploy.disabled and state.uses_distant_spawn(team,selected): deploy.text += "   ·   30–50 m"
     queue_redraw()
 
 func project(point:Vector2) -> Vector2:
@@ -131,11 +132,13 @@ func _gui_input(event:InputEvent) -> void:
         if state.can_spawn(team,hover):
             selected = hover
             hud.ui_audio.play()
+            if event.double_click: confirm()
     mouse_default_cursor_shape = CURSOR_POINTING_HAND if state.can_spawn(team,hover) else CURSOR_ARROW
     queue_redraw()
 
 func confirm() -> void:
-    if not deploy.disabled and visible: hud.game.request_deployment(selected)
+    if visible and not hud.paused and state and delay<=.00001 and state.can_spawn(team,selected):
+        hud.game.request_deployment(selected)
 
 func caption(p:Vector2, value:String, px:int, tint:Color=TEXT, width:float=-1, align:int=HORIZONTAL_ALIGNMENT_LEFT) -> void:
     draw_string(hud.skin.heavy if px>21 else hud.skin.body,p,value,align,width,px,tint)
@@ -189,7 +192,7 @@ func _draw() -> void:
     if map_id=="policka": caption(Vector2(631,657),"SYNSKÝ RYBNÍK",13,Color("1c1714"))
     draw_line(Vector2(637,675),Vector2(637+50*zoom,675),MUTED,2)
     caption(Vector2(743,679),"50 m",13,MUTED)
-    caption(Vector2(0,727),"Vyber základnu nebo vlastní vlajku na mapě a potvrď nasazení.",17,TEXT)
+    caption(Vector2(0,727),"Dvojklik na bod nebo vyber bod a stiskni MEZERNÍK.",17,TEXT)
     caption(Vector2(622,727),"© ČÚZK · CC BY 4.0",14,MUTED)
     caption(Vector2(SIDE,20),"TVŮJ TÝM",15,MUTED)
     caption(Vector2(SIDE,61),Rules.TEAMS[team].to_upper(),31,own)
@@ -204,13 +207,13 @@ func _draw() -> void:
     for i in range(-1,5):
         var owner:int = team if i<0 else state.owners[i]
         var color:Color = Otisk.TEAMS[owner]
-        var available := owner == team
+        var available:bool = state.can_spawn(team,i)
         var active := selected==i and available
         var point := slot_pos(i)
         var row := item_rect(i)
         var name_text:String = "Základna" if i<0 else battle.labels[i]
         var status:String = "Stálá" if i<0 else ("Vlastní" if available else ("Nepřítel" if owner else "Neutrální"))
-        if i>=0 and owner and state.count(5-owner,i)>0: status = "V boji"
+        if state.uses_distant_spawn(team,i): status = "30–50 m"
         draw_rect(row,Color("e3ccb1") if active or (i==hover and available) else Color("f0e2cc"))
         draw_rect(row,hud.ACCENT if active else LINE,false,2 if active else 1)
         badge(row.position+Vector2(29,22),i,color,15)

@@ -5,6 +5,7 @@ const PORT = 27832
 const Profile = preload("res://scripts/player_profile.gd")
 const Battle = preload("res://scripts/domination/battle.gd")
 var domination:Battle
+var death_replay := preload("res://scripts/death_replay.gd").new()
 var next_bot_id := -1
 const OperatorAssets = preload("res://operators/operator.gd")
 const Ballistics = preload("res://weapons/ballistics.gd")
@@ -26,6 +27,15 @@ var bot_brains: Dictionary[int,BotBrain] = {}
 var bot_routes: Dictionary = {}
 var remote_round: Dictionary = {}
 var remote_profile_sent := false
+# Interactive joins negotiate identity before admitting a player. Keep the
+# existing RPC signatures so earlier LAN clients can still join new hosts.
+const JOIN_PREFIX := "citystrike_join_identity_v1:"
+const JOIN_OPTIONS := "join_options_v1"
+const JOIN_ACCEPTED := "join_accepted_v1"
+var choose_join_identity := false
+var join_offer: Dictionary = {}
+var join_map := ""
+var join_waiting := false
 var pickup_nodes: Array = []
 var grenades: Array = []
 var clouds: Array = []
@@ -96,7 +106,7 @@ func _ready() -> void:
     hud.configure(self)
     multiplayer.peer_connected.connect(on_peer_connected)
     multiplayer.peer_disconnected.connect(on_peer_disconnected)
-    multiplayer.connected_to_server.connect(func(): hud.notice("Připojeno, načítám mapu…"))
+    multiplayer.connected_to_server.connect(func(): hud.notice("Připojeno, čekám na server…"))
     multiplayer.connection_failed.connect(func(): leave_session("Nelze se připojit k serveru"))
     multiplayer.server_disconnected.connect(func(): leave_session("Server ukončil spojení"))
     var memory:=OS.get_memory_info()
@@ -415,11 +425,11 @@ func host_session(map_name: String, team_size: int, selected_team: int = CityRul
     bot_count = clampi(team_size, 1, CityRules.MAX_TEAM)
     if team_size > 1: add_bots(bot_count)
     for id in pending_peers:
-        client_start.rpc_id(id,arena.map_id,game_mode)
+        offer_join(id)
     pending_peers.clear()
     hud.notice("LAN server · UDP %d" % PORT)
 
-func join_session(address: String) -> void:
+func join_session(address: String, interactive: bool = false) -> void:
     if loading or active or networked: return
     address=address.strip_edges()
     if address.is_empty():
@@ -432,9 +442,14 @@ func join_session(address: String) -> void:
         return
     networked = true
     is_host = false
+    choose_join_identity = interactive
+    join_offer.clear()
+    join_map = ""
+    join_waiting = false
     multiplayer.multiplayer_peer = peer
     var saved:int=settings.remember_server(address)
     hud.refresh_saved_servers()
+    if interactive: hud.show_join_waiting(true)
     hud.notice("Připojuji se na " + address if saved==OK else "Připojuji se, adresu se nepodařilo uložit")
 
 @rpc("authority", "call_remote", "reliable")
@@ -446,25 +461,75 @@ func client_start(id: String, mode: String) -> void:
     game_mode=mode
     remote_profile_sent = false
     local_id = multiplayer.get_unique_id()
+    if choose_join_identity:
+        if join_offer.is_empty():
+            leave_session("Server nepodporuje výběr týmu a skinu. Aktualizuj server.")
+            return
+        join_map = id
+        hud.show_join_options(join_offer)
+        return
     if not await load_arena(id):
         leave_session("Mapa není dostupná")
         return
     if not begin_session(): return
     client_ready.rpc_id(1,settings.values.player_name)
 
+func join_capacity() -> Dictionary:
+    var humans := {CityRules.DEFENDERS:0, CityRules.ATTACKERS:0}
+    for actor:CityActor in players.values():
+        if not actor.bot: humans[actor.team] += 1
+    return {"humans":humans,"limit":CityRules.MAX_TEAM}
+
+func offer_join(id:int) -> void:
+    buy_result.rpc_id(id,JOIN_OPTIONS,join_capacity())
+    client_start.rpc_id(id,arena.map_id,game_mode)
+
+func confirm_join_identity(team:int, variant:int) -> void:
+    if not choose_join_identity or not networked or is_host or active or loading or join_waiting or join_map.is_empty(): return
+    if team not in [CityRules.DEFENDERS,CityRules.ATTACKERS] or variant not in [0,1]: return
+    join_waiting = true
+    hud.show_join_waiting()
+    var peer := multiplayer.multiplayer_peer
+    if not await load_arena(join_map):
+        if multiplayer.multiplayer_peer == peer: leave_session("Mapa není dostupná")
+        return
+    if not networked or multiplayer.multiplayer_peer != peer: return
+    client_ready.rpc_id(1,JOIN_PREFIX+JSON.stringify({"name":settings.values.player_name,"team":str(team),"skin":str(variant)}))
+
 @rpc("any_peer", "call_remote", "reliable")
 func client_ready(player_name:String) -> void:
     if not is_host or not active: return
     var id = multiplayer.get_remote_sender_id()
     if players.has(id): return
-    var team = CityRules.DEFENDERS if count_team(CityRules.DEFENDERS) <= count_team(CityRules.ATTACKERS) else CityRules.ATTACKERS
-    if domination or count_team(team) >= bot_count:
+    var explicit_identity := player_name.begins_with(JOIN_PREFIX)
+    var team:int = CityRules.DEFENDERS if count_team(CityRules.DEFENDERS) <= count_team(CityRules.ATTACKERS) else CityRules.ATTACKERS
+    var variant := 0
+    if explicit_identity:
+        var identity:Variant = JSON.parse_string(player_name.trim_prefix(JOIN_PREFIX))
+        if not identity is Dictionary or not identity.get("name") is String or identity.get("team") not in ["2","3"] or identity.get("skin") not in ["0","1"]:
+            var offer := join_capacity()
+            offer["reason"] = "Neplatná volba týmu nebo skinu."
+            buy_result.rpc_id(id,JOIN_OPTIONS,offer)
+            return
+        team = int(identity.team)
+        variant = int(identity.skin)
+        player_name = identity.name
+        if int(join_capacity().humans[team]) >= CityRules.MAX_TEAM:
+            var offer := join_capacity()
+            offer["reason"] = "Vybraný tým je plný. Zvol stranu znovu."
+            buy_result.rpc_id(id,JOIN_OPTIONS,offer)
+            return
+        if domination or count_team(team) >= bot_count:
+            make_room(team)
+    elif domination or count_team(team) >= bot_count:
         team = make_room()
         if team == 0:
             multiplayer.multiplayer_peer.disconnect_peer(id)
             return
     var name_value=player_name.strip_edges().left(24)
-    var actor = add_actor(id,team,name_value if not name_value.is_empty() else "Hráč %d" % id,false,false)
+    var actor = add_actor(id,team,name_value if not name_value.is_empty() else "Hráč %d" % id,false,false,variant)
+    if explicit_identity:
+        buy_result.rpc_id(id,JOIN_ACCEPTED,{"team":team,"skin":variant})
     if domination:
         send_snapshot()
         return
@@ -476,14 +541,14 @@ func client_ready(player_name:String) -> void:
             give_bomb(actor)
     send_snapshot()
 
-# LAN clients take over bot slots on the team with fewer humans.
-func make_room() -> int:
+# LAN clients take over a bot slot. Automatic joins retain the original balancing.
+func make_room(requested_team:int = 0) -> int:
     var humans := {2:0,3:0}
     var bots := {}
     for actor:CityActor in players.values():
         if actor.bot: bots[actor.team] = actor
         else: humans[actor.team] += 1
-    var team := 2 if humans[2]<=humans[3] else 3
+    var team := requested_team if requested_team in [2,3] else (2 if humans[2]<=humans[3] else 3)
     if humans[team] >= Battle.Rules.MAX_TEAM: return 0
     if bots.has(team):
         var bot:CityActor = bots[team]
@@ -506,7 +571,7 @@ func make_room() -> int:
 func on_peer_connected(id: int) -> void:
     if not is_host or not networked: return
     if active:
-        client_start.rpc_id(id,arena.map_id,game_mode)
+        offer_join(id)
     else:
         pending_peers.append(id)
 
@@ -532,6 +597,7 @@ func begin_session() -> bool:
     get_viewport().disable_3d=false
     active = true
     now = 0.0
+    death_replay.reset(self)
     rules.reset()
     rules.mode=game_mode
     next_bot_id = -1
@@ -551,6 +617,7 @@ func begin_session() -> bool:
 
 func leave_session(message: String = "") -> void:
     active = false
+    death_replay.reset(self)
     voice.reset_session()
     observing = false
     watched_id = 0
@@ -559,6 +626,10 @@ func leave_session(message: String = "") -> void:
         multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
     networked = false
     is_host = true
+    choose_join_identity = false
+    join_offer.clear()
+    join_map = ""
+    join_waiting = false
     for actor in players.values(): actor.queue_free()
     players.clear()
     pending_peers.clear()
@@ -584,7 +655,7 @@ func count_team(team: int) -> int:
         if actor.team == team: count += 1
     return count
 
-func add_actor(id: int, team: int, label: String, is_bot: bool, is_local: bool) -> CityActor:
+func add_actor(id: int, team: int, label: String, is_bot: bool, is_local: bool, variant:int = -1) -> CityActor:
     var actor := CityActor.new()
     actor.name = "Actor_%d" % id
     actor.actor_id = id
@@ -601,6 +672,7 @@ func add_actor(id: int, team: int, label: String, is_bot: bool, is_local: bool) 
     # The local selection opens its roster. Subsequent teammates alternate.
     var first_variant := clampi(selected_operator,0,1) if team == user_team else 0
     actor.character_variant = (first_variant + count) % 2 if is_bot else (settings.values.player_skin if is_local else 0)
+    if variant in [0,1]: actor.character_variant = variant
     if is_local: actor.domination_loadout = settings.values.loadouts[settings.values.selected_loadout].duplicate(true)
     players[id] = actor
     add_child(actor)
@@ -649,9 +721,10 @@ func request_deployment(index:int) -> void:
         deploy_remote.rpc_id(1,index)
 
 func send_profile(kit:Dictionary) -> void:
-    remote_buy.rpc_id(1,"profile:"+JSON.stringify({"skin":settings.values.player_skin,"kit":kit}))
+    remote_buy.rpc_id(1,"profile:"+JSON.stringify({"skin":settings.values.player_skin,"kit":kit,"death_replay":true}))
 
 func apply_remote_profile(actor:CityActor, data:Dictionary) -> void:
+    actor.peer_death_replay = bool(data.get("death_replay",false))
     var skin := int(data.get("skin",0))
     var kit = data.get("kit",{})
     actor.character_variant = clampi(skin,0,1)
@@ -679,6 +752,12 @@ func gameplay_button(action:String, physical_buttons:int) -> bool:
     if physical_buttons >= 0 and binding.type == "mouse":
         return (physical_buttons & (1 << (int(binding.code) - 1))) != 0
     return Input.is_action_pressed(action)
+
+func _input(event:InputEvent) -> void:
+    if active and domination and hud.deployment.is_visible_in_tree() and not hud.paused and not hud.settings_panel.visible:
+        if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_SPACE:
+            hud.deployment.confirm()
+            get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
     if not active or hud.settings_panel.visible: return
@@ -741,9 +820,21 @@ func _physics_process(delta: float) -> void:
     if not active or loading: return
     if hud.paused and not networked:return
     now += delta
+    # Smoke has a single lifetime on both host and client. A separate
+    # SceneTreeTimer can release its node a tick before simulation time.
+    for i in range(clouds.size()-1,-1,-1):
+        var cloud:Dictionary=clouds[i]
+        if now>=float(cloud.until):
+            clouds.remove_at(i)
+            if is_instance_valid(cloud.node):cloud.node.queue_free()
+    for actor:CityActor in players.values(): actor.advance_corpse(delta)
     var local_command = read_input()
     if not is_host:
         send_input.rpc_id(1,local_command)
+        if not remote_round.get("death_replay",false):
+            death_replay.update_legacy(self)
+        var local := local_actor()
+        if local: local.fade_damage_edges(delta)
         if not remote_round.get("tactical_audio",false):
             for actor:CityActor in players.values():
                 if not actor.alive: continue
@@ -819,10 +910,7 @@ func _physics_process(delta: float) -> void:
         domination.tick(delta)
         if not pickup_nodes.is_empty() and now-float(pickup_nodes[0].available)>30.0:
             pickup_nodes.pop_front().node.queue_free()
-    for cloud in clouds.duplicate():
-        if now >= float(cloud.until):
-            cloud.node.queue_free()
-            clouds.erase(cloud)
+    death_replay.record(self)
     update_spectator()
     hud.update_game(delta)
     if networked:
@@ -844,6 +932,7 @@ func update_running_audio(actor:CityActor, command:Dictionary, live:bool, delta:
         step_distance.erase(actor.actor_id)
 
 func view_actor() -> CityActor:
+    if death_replay.playing and is_instance_valid(death_replay.first_person): return death_replay.first_person
     return players.get(watched_id) as CityActor if observing else local_actor()
 
 func cycle_observer(direction:int) -> void:
@@ -874,12 +963,42 @@ func follow_observed_bot() -> void:
     preview_camera.look_at(eye - behind * 1.0)
     preview_camera.current = true
 
+func show_death_camera(victim:CityActor,age:float) -> void:
+    if not is_instance_valid(preview_camera): show_preview()
+    # Cut immediately to a full-body view. A broadside angle shows the
+    # impulse even for a straight hit from behind. Keep the shot stable.
+    if not death_replay.camera_placed:
+        var anchor := victim.global_position+Vector3.UP*.78
+        var fall := victim.global_basis*Vector3(sin(victim.death_turn),0,cos(victim.death_turn))
+        var side := Vector3.UP.cross(fall)
+        if side.dot(victim.global_basis.z)<0: side = -side
+        var space := get_world_3d().direct_space_state
+        var best := -1.0
+        for offset:Vector3 in [side*2.35+fall*.85+Vector3.UP*1.25,-side*2.35+fall*.85+Vector3.UP*1.25,
+                -fall*2.25+Vector3.UP*1.6,fall*2.25+Vector3.UP*1.6,Vector3.UP*2.6+side*.25]:
+            var end := anchor+offset
+            var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(anchor,end,1|4|8))
+            if not hit.is_empty(): end = hit.position+hit.normal*.15
+            var distance := anchor.distance_to(end)
+            if distance>best:
+                best = distance
+                preview_camera.global_position = end
+            if hit.is_empty(): break
+        preview_camera.fov = clampf(rad_to_deg(2.0*atan2(1.43,best)),58.0,98.0)
+        death_replay.camera_placed = true
+    var focus := victim.global_position+Vector3.UP*lerpf(.86,.34,smoothstep(.15,.88,age))
+    var axis := (focus-preview_camera.global_position).normalized()
+    if not axis.is_zero_approx():
+        preview_camera.look_at(focus,Vector3.RIGHT if absf(axis.y)>.999 else Vector3.UP)
+    preview_camera.current = true
+
 func update_spectator() -> void:
     if observing:
         follow_observed_bot()
         return
     var actor = local_actor()
     if actor == null: return
+    if death_replay.active() and death_replay.update(self,actor): return
     if actor.alive:
         if not actor.camera.current: actor.camera.current = true
         return
@@ -897,6 +1016,7 @@ func handle_event(event: int) -> void:
             for actor in players.values(): actor.credits = int(config.start_credits)
             loss_streak = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
         CityRules.Event.ROUND_STARTED:
+            death_replay.reset(self)
             clear_round_objects()
             if networked and is_host and bot_count > 1: add_bots(bot_count)
             var indices = {CityRules.DEFENDERS:0,CityRules.ATTACKERS:0}
@@ -1203,7 +1323,36 @@ func remote_buy(id: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func buy_result(message: String, snapshot:Dictionary) -> void:
+    if message==JOIN_OPTIONS:
+        if networked and not is_host and choose_join_identity and not active:
+            join_offer = snapshot
+            join_waiting = false
+            if not join_map.is_empty(): hud.show_join_options(join_offer)
+        return
+    if message==JOIN_ACCEPTED:
+        if networked and not is_host and choose_join_identity and join_waiting and not active:
+            user_team = int(snapshot.team)
+            selected_operator = int(snapshot.skin)
+            settings.values.player_skin = selected_operator
+            settings.save()
+            join_waiting = false
+            if begin_session(): hud.notice("Připojeno k týmu CT" if user_team==CityRules.DEFENDERS else "Připojeno k teroristům")
+        return
     var actor=local_actor()
+    # Use the existing reliable reply so older LAN builds keep RPC ordering.
+    if message=="death_replay_v1":
+        if not actor or int(snapshot.get("id",-1))!=local_id: return
+        var data:PackedByteArray = snapshot.get("replay",PackedByteArray())
+        var decoded_bytes := data.decompress_dynamic(8*1024*1024,FileAccess.COMPRESSION_DEFLATE) if not data.is_empty() else PackedByteArray()
+        var replay:Variant = bytes_to_var(decoded_bytes) if not decoded_bytes.is_empty() else {}
+        var count := int(snapshot.victim.deaths)
+        if actor.deaths>count or (actor.alive and actor.deaths==count): return
+        var continuing := death_replay.active() and death_replay.death_count==count
+        var start := death_replay.started
+        if not continuing: actor.apply_snapshot(snapshot.victim)
+        death_replay.begin(self,actor,int(snapshot.killer_id),str(snapshot.killer_name),replay if replay is Dictionary else {})
+        if continuing: death_replay.started = start
+        return
     if actor and int(snapshot.get("id",-1))==local_id:
         # A reliable purchase reply is not a newer movement sample.
         actor.apply_snapshot(snapshot,true)
@@ -1220,6 +1369,9 @@ func fill_ammo(actor:CityActor,id:String) -> String:
     return "Doplněna munice" if bought else result
 
 func auto_buy(actor: CityActor) -> void:
+    if actor.bot:
+        bot_tactics.purchase(self,actor)
+        return
     if not actor.inventory.has("primary"):
         for id in ["assault" if actor.team==CityRules.ATTACKERS else "carbine","compact","micro"]:
             if actor.credits >= int(equipment[id].price):
@@ -1267,7 +1419,28 @@ func pickup_near(actor: CityActor) -> void:
         pickup_nodes.erase(record)
         break
 
-func on_death(victim: CityActor, attacker: CityActor, weapon: String) -> void:
+func on_death(victim: CityActor, attacker: CityActor, weapon: String, direction:Vector3=Vector3.ZERO) -> void:
+    if direction.is_zero_approx() and attacker: direction = victim.global_position-attacker.global_position
+    victim.begin_death(direction)
+    if not victim.bot and (victim.actor_id==local_id or victim.peer_death_replay):
+        death_replay.record(self,true)
+        var killer_id := attacker.actor_id if attacker and attacker!=victim else 0
+        var killer_name := attacker.display_name if killer_id!=0 else "Prostředí"
+        var tracks := death_replay.capture(victim,attacker,now)
+        if victim.actor_id==local_id:
+            death_replay.begin(self,victim,killer_id,killer_name,tracks)
+        elif networked:
+            var encoded := var_to_bytes(tracks).compress(FileAccess.COMPRESSION_DEFLATE)
+            buy_result.rpc_id(victim.actor_id,"death_replay_v1",{"id":victim.actor_id,"victim":victim.snapshot(),"killer_id":killer_id,"killer_name":killer_name,"replay":encoded})
+    bot_routes.erase(victim.actor_id)
+    if attacker and attacker.team!=victim.team:
+        bot_tactics.danger(self,victim.team,victim.position,7.0)
+        # Those behind the casualty may not be close to the bullet segment.
+        for id in bot_brains:
+            var mate:CityActor=players.get(id)
+            if not mate or not mate.alive or mate.team!=victim.team or mate.position.distance_squared_to(victim.position)>81.0:continue
+            if clear_reach(mate.eye_position(),victim.eye_position()):
+                bot_brains[id].suppress(mate,-direction,now)
     bot_brains.erase(victim.actor_id)
     if victim.actor_id == objective_operator: cancel_operation()
     if bomb_carrier == victim.actor_id: drop_bomb(victim)
@@ -1294,6 +1467,8 @@ func on_death(victim: CityActor, attacker: CityActor, weapon: String) -> void:
 @rpc("authority","call_remote","reliable")
 func remote_killfeed(message: String) -> void:
     hud.killfeed(message)
+    if active and not remote_round.get("death_replay",false):
+        death_replay.note_kill(message,now)
 
 func fire_weapon(actor: CityActor) -> void:
     var weapon_id = actor.equipped
@@ -1316,8 +1491,9 @@ func fire_weapon(actor: CityActor) -> void:
         var victim:CityActor = hit.get("victim")
         if not victim or not victim.alive: continue
         if victim.team==actor.team and not config.friendly_fire: continue
-        var killed := victim.take_bullet(hit.damage,hit.region,spec.armor_fraction)
-        if killed: on_death(victim,actor,str(spec.name))
+        var killed := victim.take_bullet(hit.damage,hit.region,spec.armor_fraction,origin)
+        if killed: on_death(victim,actor,str(spec.name),direction)
+    bot_tactics.incoming(self,actor,origin,end_point)
     var animated=actor.handling.active()
     var start=actor.handling.muzzle() if animated else origin
     var visible_trace=not actor.handling.silenced()
@@ -1344,7 +1520,7 @@ func knife_attack(actor:CityActor, spec:Dictionary) -> void:
         if toward.normalized().dot(-victim.global_basis.z)>0.5:
             damage = mode.back_damage
         # A knife deals uniform damage at any height with no bullet headshot bonus.
-        if victim.take_bullet(damage,"chest",spec.armor_fraction):
+        if victim.take_bullet(damage,"chest",spec.armor_fraction,actor.global_position):
             on_death(victim,actor,str(spec.name))
     if hit: actor.emit_audio("hit")
 
@@ -1361,6 +1537,8 @@ func remote_actor_audio(id:int, weapon:String, cue:String, point:Vector3) -> voi
 
 @rpc("authority","call_remote","unreliable")
 func remote_shot(id:int,origin:Vector3,target:Vector3,audible:bool,visible_trace:bool) -> void:
+    if active and not remote_round.get("death_replay",false):
+        death_replay.note_shot(id,origin,target,now)
     var shooter=players.get(id)
     if shooter and shooter.handling.active() and shooter.alive:
         shooter.handling.discharge(false)
@@ -1438,7 +1616,7 @@ func explosion(point:Vector3,damage:float,radius:float,owner:int,weapon:String) 
         if distance>=radius:continue
         var ray=PhysicsRayQueryParameters3D.create(point+Vector3.UP*0.25,victim.eye_position(),1|4)
         if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():continue
-        if victim.take_hit(damage*(1.0-distance/radius),false): on_death(victim,attacker,weapon)
+        if victim.take_hit(damage*(1.0-distance/radius),false,point): on_death(victim,attacker,weapon,victim.global_position-point)
     if weapon == "Bomba":
         bomb_feedback.blast(self,point)
     else:
@@ -1476,7 +1654,7 @@ func grenade_visual(point:Vector3,kind:int,duration:float) -> void:
         if smoke:effect.position=Vector3(randf_range(-1,1),1.2,randf_range(-1,1))
         root.add_child(effect)
     if smoke:clouds.append({"node":root,"until":now+duration,"point":point})
-    get_tree().create_timer(duration).timeout.connect(root.queue_free)
+    else:get_tree().create_timer(duration).timeout.connect(root.queue_free)
 
 func bot_input(actor:CityActor,delta:float) -> Dictionary:
     if not bot_brains.has(actor.actor_id):
@@ -1560,20 +1738,25 @@ func hostage_order(actor:CityActor) -> Dictionary:
     # Once a hostage is taken, cut off the evacuation route at its known exit.
     return bot_tactics.guard(self,actor,rescue_point,rank,radius,CityRules.DEFENDERS,"intercept")
 
-func route_direction(actor:CityActor,target:Vector3) -> Vector3:
+func route_direction(actor:CityActor,target:Vector3,direct:bool=false) -> Vector3:
     var pos := actor.global_position
     var direction := target-pos
     var state:Dictionary = bot_routes.get(actor.actor_id,{})
     var replan:=state.is_empty()
+    var blocked:=false
     if not replan:
         var prior_goal:Vector3=state.goal
         replan=target.distance_to(prior_goal)>.5 or (state.path.is_empty() and now>=float(state.next))
         if now>=float(state.next):
-            replan=replan or pos.distance_to(state.get("last_position",pos))<.38
+            blocked=pos.distance_to(state.get("last_position",pos))<.38
+            replan=replan or blocked or state.get("unsafe",false)
             state.next=now+1.3
             state.last_position=pos
     if replan:
-        var planned=arena.path_between(pos,target)
+        var costs:Dictionary={}
+        if not direct:
+            costs=bot_tactics.route_costs(self,actor,state,blocked)
+        var planned=arena.path_between(pos,target,costs)
         state = {"path":planned,"goal":target,"index":0,"next":now+(.25 if planned.is_empty() else 1.3),"last_position":pos}
         bot_routes[actor.actor_id] = state
     var path:PackedVector3Array = state.path
@@ -1583,6 +1766,9 @@ func route_direction(actor:CityActor,target:Vector3) -> Vector3:
         return Vector3.ZERO
     var origin := pos+Vector3.UP*.8
     var ahead := Vector3(direction.x,0,direction.z).normalized()
+    if not direct and pos.distance_squared_to(target)>6.25:
+        ahead=bot_tactics.spacing(self,actor,ahead,state)
+        direction=ahead
     var space := get_world_3d().direct_space_state
     var ray := PhysicsRayQueryParameters3D.create(origin,origin+ahead*1.10,1|2|8,[actor.get_rid()])
     if space.intersect_ray(ray).is_empty(): return direction
@@ -1619,6 +1805,7 @@ func send_snapshot() -> void:
     var state=state_for_hud()
     state["tactical_audio"] = true
     state["profile_loadouts"] = true
+    state["death_replay"] = true
     if domination:
         state["flags"] = domination.state.snapshot()
     var allowed:Dictionary={}
@@ -1696,16 +1883,27 @@ func remote_actor_state(s:Dictionary) -> void:
             look_yaw=float(s.yaw)
             look_pitch=float(s.pitch)
     if domination:
-        actor.visible = s.alive
         domination.respawn_at[id] = now + float(s.respawn)
         if id==local_id and not actor.alive and s.alive:
             look_yaw = float(s.yaw)
             look_pitch = float(s.pitch)
     s["inventory"]=actor.inventory
     s["ammo"]=actor.ammunition
+    if id==local_id and s.alive and death_replay.active() and int(s.deaths)<death_replay.death_count:
+        return
+    if not s.has("death_age"):
+        death_replay.legacy_snapshot(self,actor,s)
+    elif id==local_id and actor.alive and not s.alive and s.death_age>=0 and not death_replay.active():
+        # A small state packet can arrive before the reliable replay.
+        death_replay.begin(self,actor,0,"",{})
+        death_replay.death_count = int(s.deaths)
     actor.receive_network_motion(s)
     actor.apply_snapshot(s,true)
-    if id==local_id:actor.set_look(look_yaw,look_pitch)
+    if not actor.alive: actor.set_look(float(s.yaw),float(s.pitch))
+    elif id==local_id:
+        actor.set_look(look_yaw,look_pitch)
+        if death_replay.active() and int(s.deaths)==death_replay.death_count:
+            death_replay.stop(self)
 
 @rpc("authority","call_remote","unreliable_ordered")
 func remote_equipment(id:int,inventory:Dictionary,ammunition:Dictionary) -> void:

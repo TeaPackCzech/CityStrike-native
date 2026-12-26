@@ -25,17 +25,29 @@ func _initialize() -> void:
     check(s.meters[2]==0 and s.owners[3]==3,"tie freezes, net advantage accelerates")
     step(s,4)
     check(s.owners[0]==2 and s.score[2]==4 and s.score[3]==4,"each full owned second scores")
+    check(s.can_spawn(2,1) and not s.uses_distant_spawn(2,1) and not s.can_spawn(3,1),"fully owned flag deploys normally")
     s.blue.fill(0)
     s.red.fill(0)
     s.red[1]=1
+    check(s.can_spawn(2,1) and s.uses_distant_spawn(2,1),"hostile presence immediately switches owner to distant spawn")
     step(s,5.9)
-    check(s.owners[1]==2 and s.can_spawn(2,1) and not s.can_spawn(3,1),"owner until neutral")
+    check(s.owners[1]==2 and s.can_spawn(2,1) and s.uses_distant_spawn(2,1) and not s.can_spawn(3,1),"owner can deploy at distance until neutralization")
     step(s,.1)
-    check(s.owners[1]==0 and s.meters[1]==0 and s.score[2]==16 and not s.can_spawn(2,1),"neutral after 6 s, no spawn")
+    check(s.owners[1]==0 and s.meters[1]==0 and s.score[2]==16 and not s.can_spawn(2,1) and not s.can_spawn(3,1),"neutral after 6 s, no spawn")
     step(s,7.9)
-    check(s.owners[1]==0 and not s.can_spawn(3,1),"partial flag does not give ownership")
+    check(s.owners[1]==0 and not s.can_spawn(3,1) and not s.can_spawn(2,1),"partial flag does not give ownership")
     step(s,.1)
     check(s.owners[1]==3 and s.can_spawn(3,1) and s.score[3]==18,"new flag after 8 s, no neutral income")
+    check(not s.uses_distant_spawn(3,1),"new owner deploys normally")
+    s.red[1]=0
+    s.blue[1]=1
+    step(s,2)
+    check(s.can_spawn(3,1) and s.uses_distant_spawn(3,1) and not s.can_spawn(2,1),"red owner also deploys at distance under attack")
+    s.blue[1]=0
+    check(s.uses_distant_spawn(3,1),"partially lowered flag remains threatened after enemies leave")
+    s.red[1]=1
+    step(s,3)
+    check(s.can_spawn(3,1) and not s.uses_distant_spawn(3,1),"restoring own flag returns to normal deployment")
     s = Rules.new()
     s.blue.fill(4)
     step(s,4)

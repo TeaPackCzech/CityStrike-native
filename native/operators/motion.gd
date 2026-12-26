@@ -50,6 +50,7 @@ var hit_age := 10.0
 var reload_t := 0.0
 var action := 0.0
 var fallen := 0.0
+var fall_angle := 0.0
 var fps := false
 var kind := "rifle"
 var kick := 0.0
@@ -95,6 +96,12 @@ func stance() -> float:
 static func rx(a: float) -> Basis: return Basis(RT, a)
 static func ry(a: float) -> Basis: return Basis(UP, a)
 static func rz(a: float) -> Basis: return Basis(BK, a)
+func fall_direction() -> Vector3:
+    return Vector3(sin(fall_angle),0.0,cos(fall_angle))
+
+func fall_basis(angle:float) -> Basis:
+    return Basis(Vector3(cos(fall_angle),0.0,-sin(fall_angle)),angle)
+
 static func gate(t: float, a: float, b: float, c: float, d: float) -> float:
     return smoothstep(a,b,t) * (1.0 - smoothstep(c,d,t))
 
@@ -299,8 +306,8 @@ func foot(s: int, angle: float, step: float) -> Transform3D:
     ankle=ankle.lerp(aerial,air)
     boot_pitch=lerpf(boot_pitch,lerpf(-.48-.285*s,.064 if s<0 else -.42,reach),air)
     var drop:=smoothstep(.18,.95,fallen)
-    ankle=ankle.lerp(Vector3(.21*s,.105,-.762+.058*s),drop)
-    boot_pitch=lerpf(boot_pitch,1.28,drop)
+    ankle=ankle.lerp(Vector3(.21*s,.105,0)-fall_direction()*(.762-.058*s),drop)
+    boot_pitch=lerpf(boot_pitch,1.28*cos(fall_angle),drop)
     toe_yaw=lerpf(toe_yaw,-.4*s,drop)
     var ct:=cos(boot_pitch)
     var st:=sin(boot_pitch)
@@ -349,8 +356,8 @@ func evaluate() -> void:
     var lateral:=.041-.017*speed+.012*crouch
     var pelvis_pos:=Vector3(-.032*crouch+.036*sin(turn_phase*TAU)*signf(turn),y,.115*crouch*(1.-.68*step))
     pelvis_pos+=axis*Vector3(-weight*step*lateral,0.,.012*step*sin(phase*2.-.31))
-    pelvis_pos=pelvis_pos.lerp(Vector3(.032,.167,.025),fall)
-    var pelvis:=Transform3D(ry(hip_yaw*(1.-fall))*rx(fall*1.463)*rz(-step*.04*weight),pelvis_pos)
+    pelvis_pos=pelvis_pos.lerp(Vector3(.032,.167,0)+fall_direction()*.025,fall)
+    var pelvis:=Transform3D(ry(hip_yaw*(1.-fall))*fall_basis(fall*1.463)*rz(-step*.04*weight),pelvis_pos)
     var feet:=[foot(-1,angle,step),foot(1,angle,step)]
     if gait.weight>0.:
         var loaded:=gait.pelvis()
@@ -395,9 +402,8 @@ func evaluate() -> void:
     var lag:=phase-.38
     var spine_angle:=-lean+.011*breath+pitch*.29+impact*.11
     spine_angle-=step*(.011+.023*speed)*sin(2.*lag+.14)
-    spine_angle=lerpf(spine_angle,1.625,fall)
     var twist:=-.14+(.082+.026*speed)*fore*cos(lag)*step+angle*.17*step+.14*impact
-    var torso:=ry(twist*(1.-fall))*rx(spine_angle)*rz(.041*sin(lag+.36*speed)*step+.033*impact+.082*fall)
+    var torso:=ry(twist*(1.-fall))*rx(spine_angle*(1.0-fall))*fall_basis(1.625*fall)*rz(.041*sin(lag+.36*speed)*step+.033*impact+.082*fall)
     if gait.weight>0.:
         var loaded_torso:=gait.torso()*ry(-.14)*rx(pitch*.29+impact*.11)
         # The source kneels to repair something on the ground. Keep the equipped
@@ -413,7 +419,7 @@ func evaluate() -> void:
     chest.basis*=ry(-.22*flinch)*rx(.31*flinch)
     if fps:chest=Transform3D(Basis.IDENTITY,Vector3(0,1.064,.068))
     pose["Chest"]=chest
-    var neck:=Transform3D(ry(twist*.32)*rx(lerpf(spine_angle,pitch,.40*(1.-fall))),chest*Vector3(0,.405,0))
+    var neck:=Transform3D(ry(twist*.32*(1.-fall))*rx(lerpf(spine_angle,pitch,.40)*(1.-fall))*fall_basis(1.625*fall),chest*Vector3(0,.405,0))
     var cheek:=ads*(1.0-fall)*(1.0-gate(reload_t,.0,.18,.79,1.)) if kind in ["rifle","shotgun","marksman","smg"] else .0
     neck.origin+=Vector3(.013,-.012,-.018)*cheek
     neck.origin.y-=.019*fall
@@ -422,7 +428,7 @@ func evaluate() -> void:
     pose["Neck"]=neck
     var nod:=(.012+.012*speed)*quiet*sin(2.*lag-.3)
     var settle:=.019*quiet*sin(lag-.22)
-    pose["Head"]=Transform3D(ry(-.4*fall+.45*settle)*rx(lerpf(clampf(.76*pitch-.245*gate(reload_t,.0,.24,.71,1)-.51*action,-1,1)+.12*impact+nod,1.53,fall))*rz(-.095*cheek+settle),neck*Vector3(0,.065,-.014))
+    pose["Head"]=Transform3D(ry(.45*settle)*rx((clampf(.76*pitch-.245*gate(reload_t,.0,.24,.71,1)-.51*action,-1,1)+.12*impact+nod)*(1.0-fall))*fall_basis(1.53*fall)*rz(-.095*cheek+settle),neck*Vector3(0,.065,-.014))
     upper(chest,step,breath,impact,fall)
     commit()
 
@@ -538,7 +544,9 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
         var sight_pose := Transform3D(Basis.IDENTITY, Vector3(0, 1.66 - sight_height, gun.origin.z))
         gun = gun.interpolate_with(sight_pose, smoothstep(0.0, 1.0, aim))
     if fall>0:
-        gun = gun.interpolate_with(Transform3D(ry(-.4)*rz(-1.43),Vector3(.34,.14,.294)),fall)
+        var rested := chest.origin+chest.basis.x*.34+fall_direction()*.15
+        rested.y = maxf(.14,rested.y)
+        gun = gun.interpolate_with(Transform3D(ry(-.4)*rz(-1.43),rested),fall)
     slide = .038*gate(shot_age,0,.021,.036,.087)
     pump = .098*gate(shot_age,.135,.29,.315,.515) if kind=="shotgun" else 0.0
     var mag_pos := Vector3(0,-.163,-.061) if pistol else Vector3(0,-.105,-.225)
@@ -694,7 +702,9 @@ func upper(chest: Transform3D, step: float, breath: float, impact: float, fall: 
     if action > 0.0 and not device:
         grip_l = grip_l.interpolate_with(Transform3D(rx(-.59)*rz(.68),root+Vector3(-.089,-.357,-.34+.039*sin(time*9.0))),action)
     if fall>0:
-        grip_l = grip_l.interpolate_with(Transform3D(rx(.67)*rz(.89),Vector3(-.49,.137,.148)),fall)
+        var rested := chest.origin-chest.basis.x*.49
+        rested.y = maxf(.137,rested.y)
+        grip_l = grip_l.interpolate_with(Transform3D(rx(.67)*rz(.89),rested),fall)
     # Move the prop with both hands, never lengthen a forearm or detach a glove.
     # The limit includes the travel of the collarbone in the jacket.
     if not fps and fall==0.0:

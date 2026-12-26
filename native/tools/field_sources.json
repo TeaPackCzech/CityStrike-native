@@ -1,0 +1,1941 @@
+{
+  "sources": {
+    "67470": {
+      "author": "Jayde Records Library",
+      "name": "M67 fragmentation grenade explosion 2",
+      "url": "https://sfx.jayderecords.com/action/jayde-m67-fragmentation-grenade-explosion-2-f67470.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-m67-fragmentation-grenade-explosion-2-f67470.wav",
+      "license": "Creative Commons 0",
+      "sha256": "b696379d55a0f4540fc8b1e21289cbd3ebdaa44dbbf220374280500546a40e8d"
+    },
+    "67605": {
+      "author": "Jayde Records Library",
+      "name": "Metal click 17",
+      "url": "https://sfx.jayderecords.com/home/jayde-metal-click-17-f67605.wav",
+      "src": "https://sfx.jayderecords.com/home/jayde-metal-click-17-f67605.wav",
+      "license": "Creative Commons 0",
+      "sha256": "064ff4e205ab199d6bf3085cdaadd9ed2cb9c8f168c89e7e35dc3e0ee16cad4c"
+    },
+    "94122": {
+      "author": "Jayde Records Library",
+      "name": "Single Bullet 1",
+      "url": "https://sfx.jayderecords.com/home/jayde-single-bullet-1-f94122.wav",
+      "src": "https://sfx.jayderecords.com/home/jayde-single-bullet-1-f94122.wav",
+      "license": "Creative Commons 0",
+      "sha256": "ff7b5473aa169fb9bdad17f96f2585dd938c654adf12a683863d7071432657ed"
+    },
+    "108793": {
+      "author": "CeebFrack",
+      "name": "shell load.ogg",
+      "url": "https://freesound.org/people/CeebFrack/sounds/108793/",
+      "src": "https://cdn.freesound.org/previews/108/108793_1553758-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "1badc55608e4c431731b531e25607a9a532961ca5a21431afba71002a18740fc"
+    },
+    "139001": {
+      "author": "Jayde Records Library",
+      "name": "Revolver Chamber Spin",
+      "url": "https://sfx.jayderecords.com/machines/jayde-revolver-chamber-spin-f139001.wav",
+      "src": "https://sfx.jayderecords.com/machines/jayde-revolver-chamber-spin-f139001.wav",
+      "license": "Creative Commons 0",
+      "sha256": "b0b21536011c2c7c77d43658d577c5d5fd4462e7eac5937e3041e6b85bee81e7"
+    },
+    "145209": {
+      "author": "Jayde Records Library",
+      "name": "Shotgun sounds",
+      "url": "https://sfx.jayderecords.com/foley/jayde-shotgun-sounds-f145209.wav",
+      "src": "https://sfx.jayderecords.com/foley/jayde-shotgun-sounds-f145209.wav",
+      "license": "Creative Commons 0",
+      "sha256": "3eb174a648f9f6a2c9107449fc2995c93276ff94227572f9bdb77a20891c9763"
+    },
+    "159704": {
+      "author": "Jayde Records Library",
+      "name": "Bryco Arms Model 38 – 1 shot, then dryfire",
+      "url": "https://sfx.jayderecords.com/action/jayde-bryco-arms-model-38-1-shot-then-dryfire-f159704.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-bryco-arms-model-38-1-shot-then-dryfire-f159704.wav",
+      "license": "Creative Commons 0",
+      "sha256": "3cd84c5d2e72b791f4a8fdaa598faa31b1cdaad51362a7de533c660827b60e54"
+    },
+    "159705": {
+      "author": "Jayde Records Library",
+      "name": "Mossberg 500A – 1 shot and pump alt",
+      "url": "https://sfx.jayderecords.com/action/jayde-mossberg-500a-1-shot-and-pump-alt-f159705.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-mossberg-500a-1-shot-and-pump-alt-f159705.wav",
+      "license": "Creative Commons 0",
+      "sha256": "3ef4ae45388b6cfa889c87714881543084e0c654f813b350a53349095724e7ce"
+    },
+    "166509": {
+      "author": "Jayde Records Library",
+      "name": "Concrete footstep 1",
+      "url": "https://sfx.jayderecords.com/people/jayde-concrete-footstep-1-f166509.wav",
+      "src": "https://sfx.jayderecords.com/people/jayde-concrete-footstep-1-f166509.wav",
+      "license": "Creative Commons 0",
+      "sha256": "1f2abb14d6e32ad45666d56f9ed5608e213e9d2a0385797f27af794ffa3414b3"
+    },
+    "182051": {
+      "author": "Jayde Records Library",
+      "name": "Sniper Rifle Shot",
+      "url": "https://sfx.jayderecords.com/action/jayde-sniper-rifle-shot-f182051.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-sniper-rifle-shot-f182051.wav",
+      "license": "Creative Commons 0",
+      "sha256": "4023bbe20cb24010d8af1785d74ee289070b3731041282f77f1cf1dd197ed927"
+    },
+    "187677": {
+      "author": "Jayde Records Library",
+      "name": "M16 Rifle Shots",
+      "url": "https://sfx.jayderecords.com/action/jayde-m16-rifle-shots-f187677.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-m16-rifle-shots-f187677.wav",
+      "license": "Creative Commons 0",
+      "sha256": "35e3f520716e11f578f52f76b3efaba215250612b0db384e994d76d98c340a5b"
+    },
+    "196400": {
+      "author": "Jayde Records Library",
+      "name": "G36-E Fire",
+      "url": "https://sfx.jayderecords.com/action/jayde-g36-e-fire-f196400.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-g36-e-fire-f196400.wav",
+      "license": "Creative Commons 0",
+      "sha256": "c0fafa0432fedcc1f01ebf767e3630318a2e102e34927a8f8566378179987284"
+    },
+    "200966": {
+      "author": "Paul368",
+      "name": "Shotgun Cock Reload Layered (Powerful)",
+      "url": "https://freesound.org/people/Paul368/sounds/200966/",
+      "src": "https://cdn.freesound.org/previews/200/200966_2971294-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "cd4029bb078cf3bc45e3018c950159150e34d3f2c3382d220e5187739911f139"
+    },
+    "201667": {
+      "author": "Jayde Records Library",
+      "name": "MP5 Submachine gun in doorway",
+      "url": "https://sfx.jayderecords.com/action/jayde-mp5-submachine-gun-in-doorway-f201667.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-mp5-submachine-gun-in-doorway-f201667.wav",
+      "license": "Creative Commons 0",
+      "sha256": "04e14228633012c8829f0f756a5c5587875b9d061d8aa5c78b95330a284bf8c4"
+    },
+    "219673": {
+      "author": "Jayde Records Library",
+      "name": "Footsteps on Concrete",
+      "url": "https://sfx.jayderecords.com/people/jayde-footsteps-on-concrete-f219673.wav",
+      "src": "https://sfx.jayderecords.com/people/jayde-footsteps-on-concrete-f219673.wav",
+      "license": "Creative Commons 0",
+      "sha256": "3d516662671308c00bb74b8f467739994e48a0da29ce36854dbe1149f47511c1"
+    },
+    "231245": {
+      "author": "Jayde Records Library",
+      "name": "FN SCAR-H 7.62x51mm NATO Rifle",
+      "url": "https://sfx.jayderecords.com/action/jayde-fn-scar-h-7-62x51mm-nato-rifle-f231245.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-fn-scar-h-7-62x51mm-nato-rifle-f231245.wav",
+      "license": "Creative Commons 0",
+      "sha256": "617858822e786249c7f385b0e6885866c349c40c2c16d5c5dff32db63a96d7af"
+    },
+    "231248": {
+      "author": "Jayde Records Library",
+      "name": "Smith & Wesson 686 Plus 4 Inch Barrel .357 Mag",
+      "url": "https://sfx.jayderecords.com/action/jayde-smith-and-wesson-686-plus-4-inch-barrel-357-mag-f231248.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-smith-and-wesson-686-plus-4-inch-barrel-357-mag-f231248.wav",
+      "license": "Creative Commons 0",
+      "sha256": "8eb7edc8671a2e5f798d5c21e6db27949e5a7a69f6374ab4482f8422f9c04554"
+    },
+    "257874": {
+      "author": "Jayde Records Library",
+      "name": "Mp40 12 shots",
+      "url": "https://sfx.jayderecords.com/action/jayde-mp40-12-shots-f257874.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-mp40-12-shots-f257874.wav",
+      "license": "Creative Commons 0",
+      "sha256": "3ea802a3811ddc51a4544e6793aa1341d66701324ffebc46e176afefb7c36aa0"
+    },
+    "257963": {
+      "author": "Jayde Records Library",
+      "name": "Shotgun 001 – Single shot",
+      "url": "https://sfx.jayderecords.com/action/jayde-shotgun-001-single-shot-f257963.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-shotgun-001-single-shot-f257963.wav",
+      "license": "Creative Commons 0",
+      "sha256": "32357c1ef1854b3497bc14fe4eb81a8d69feed30917fdb02edf85735dd05e913"
+    },
+    "259556": {
+      "author": "Jayde Records Library",
+      "name": "Verious knife sounds",
+      "url": "https://sfx.jayderecords.com/home/jayde-verious-knife-sounds-f259556.wav",
+      "src": "https://sfx.jayderecords.com/home/jayde-verious-knife-sounds-f259556.wav",
+      "license": "Creative Commons 0",
+      "sha256": "ad0764ccd1154ad3e8eaebdc6c718697f68a48ce245994222f7d10c48d009df6"
+    },
+    "259559": {
+      "author": "Jayde Records Library",
+      "name": "Knife stabs",
+      "url": "https://sfx.jayderecords.com/home/jayde-knife-stabs-f259559.wav",
+      "src": "https://sfx.jayderecords.com/home/jayde-knife-stabs-f259559.wav",
+      "license": "Creative Commons 0",
+      "sha256": "5cf262a07eba1cc06871889286301a4e68d7e3ac157d32d3ead4e193daea6748"
+    },
+    "273116": {
+      "author": "Jayde Records Library",
+      "name": "Paving 17c boots run",
+      "url": "https://sfx.jayderecords.com/people/jayde-paving-17c-boots-run-f273116.wav",
+      "src": "https://sfx.jayderecords.com/people/jayde-paving-17c-boots-run-f273116.wav",
+      "license": "Creative Commons 0",
+      "sha256": "6bd926dbb290509924a164caf60866c145f3ab4056c506568f7e574244f862c2"
+    },
+    "273117": {
+      "author": "Jayde Records Library",
+      "name": "Paving 18c trekkingboots run",
+      "url": "https://sfx.jayderecords.com/people/jayde-paving-18c-trekkingboots-run-f273117.wav",
+      "src": "https://sfx.jayderecords.com/people/jayde-paving-18c-trekkingboots-run-f273117.wav",
+      "license": "Creative Commons 0",
+      "sha256": "4ebe55c4e529f66aa1b66759f13262eeb7de4265b0a1db7ca40c77b15edbbd39"
+    },
+    "315753": {
+      "author": "Jayde Records Library",
+      "name": "Running Gear",
+      "url": "https://sfx.jayderecords.com/machines/jayde-running-gear-f315753.wav",
+      "src": "https://sfx.jayderecords.com/machines/jayde-running-gear-f315753.wav",
+      "license": "Creative Commons 0",
+      "sha256": "d1b00420287a645f7959f27432d8aa3ab03e41812caef47756920350f005bf68"
+    },
+    "336562": {
+      "author": "Jayde Records Library",
+      "name": "Keys – rustling 2",
+      "url": "https://sfx.jayderecords.com/home/jayde-keys-rustling-2-f336562.wav",
+      "src": "https://sfx.jayderecords.com/home/jayde-keys-rustling-2-f336562.wav",
+      "license": "Creative Commons 0",
+      "sha256": "48c6e7d99ea939295f08c17ff4ad0ce4b0c0915a0f3107d2e814f04396387b9e"
+    },
+    "337233": {
+      "author": "Jayde Records Library",
+      "name": "Bullet shells – single – consolidated",
+      "url": "https://sfx.jayderecords.com/foley/jayde-bullet-shells-single-consolidated-f337233.wav",
+      "src": "https://sfx.jayderecords.com/foley/jayde-bullet-shells-single-consolidated-f337233.wav",
+      "license": "Creative Commons 0",
+      "sha256": "72cfc59aadb67c3cb9fab2c89110cc247a1ecda420435075a489c27e5ddacf77"
+    },
+    "344408": {
+      "author": "Jayde Records Library",
+      "name": "Knife Swish 2",
+      "url": "https://sfx.jayderecords.com/foley/jayde-knife-swish-2-f344408.wav",
+      "src": "https://sfx.jayderecords.com/foley/jayde-knife-swish-2-f344408.wav",
+      "license": "Creative Commons 0",
+      "sha256": "1e6e37a307c3d99c444562536ef18452253f4a2435c87aeb72dfc20a25a3fcac"
+    },
+    "346693": {
+      "author": "Jayde Records Library",
+      "name": "Body fall 3",
+      "url": "https://sfx.jayderecords.com/foley/jayde-body-fall-3-f346693.wav",
+      "src": "https://sfx.jayderecords.com/foley/jayde-body-fall-3-f346693.wav",
+      "license": "Creative Commons 0",
+      "sha256": "3a02c8b5e8e3a00b5e0b3895531fc0c41162a7de0d81549203341b8a3c0fc450"
+    },
+    "351777": {
+      "author": "Jayde Records Library",
+      "name": "Sniper Rifle M24 SFX",
+      "url": "https://sfx.jayderecords.com/action/jayde-sniper-rifle-m24-sfx-f351777.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-sniper-rifle-m24-sfx-f351777.wav",
+      "license": "Creative Commons 0",
+      "sha256": "e6911c35e0456bc562ffefe96967d8058c48e622be1702d5f49002350ead4535"
+    },
+    "351778": {
+      "author": "Jayde Records Library",
+      "name": "Ak47 sfx",
+      "url": "https://sfx.jayderecords.com/foley/jayde-ak47-sfx-f351778.wav",
+      "src": "https://sfx.jayderecords.com/foley/jayde-ak47-sfx-f351778.wav",
+      "license": "Creative Commons 0",
+      "sha256": "aeff13f0d01ab53193032d4244f004daeda4ee31fa81e750785d731e0c0580e8"
+    },
+    "367125": {
+      "author": "Jayde Records Library",
+      "name": "Air Hiss",
+      "url": "https://sfx.jayderecords.com/foley/jayde-air-hiss-f367125.wav",
+      "src": "https://sfx.jayderecords.com/foley/jayde-air-hiss-f367125.wav",
+      "license": "Creative Commons 0",
+      "sha256": "63ee04ae3dfdad59120996898d4a343bb2cfb639d0e0fac44c77d9f01410671f"
+    },
+    "386741": {
+      "author": "ken788",
+      "name": "Shotgun_Reload.wav",
+      "url": "https://freesound.org/people/ken788/sounds/386741/",
+      "src": "https://cdn.freesound.org/previews/386/386741_5768130-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "ed71285756f45a5ff8798500b59a0e4db4eac22e0aae32f649f60699c94049fb"
+    },
+    "386758": {
+      "author": "Jayde Records Library",
+      "name": "Shotgun Shot",
+      "url": "https://sfx.jayderecords.com/action/jayde-shotgun-shot-f386758.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-shotgun-shot-f386758.wav",
+      "license": "Creative Commons 0",
+      "sha256": "9ad1ba2d7a57dcf0528982c3cf96cd68cba0a7c35ff96538c425ce388e6ff165"
+    },
+    "386842": {
+      "author": "Jayde Records Library",
+      "name": "M1 Garand Rifle",
+      "url": "https://sfx.jayderecords.com/action/jayde-m1-garand-rifle-f386842.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-m1-garand-rifle-f386842.wav",
+      "license": "Creative Commons 0",
+      "sha256": "212021a7797743558f03d166642bbb071add0c27d74669987e1cbe10e2718d66"
+    },
+    "414515": {
+      "author": "Jayde Records Library",
+      "name": "Big Firecracker",
+      "url": "https://sfx.jayderecords.com/action/jayde-big-firecracker-f414515.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-big-firecracker-f414515.wav",
+      "license": "Creative Commons 0",
+      "sha256": "363f35575cb847b0f854f84531dcfa928199acf4950e24a94bbe9df2abf7d917"
+    },
+    "427592": {
+      "author": "Jayde Records Library",
+      "name": "Mm pistol shot",
+      "url": "https://sfx.jayderecords.com/action/jayde-mm-pistol-shot-f427592.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-mm-pistol-shot-f427592.wav",
+      "license": "Creative Commons 0",
+      "sha256": "c1bdd0ca0fd06e6bfec16805a983cf8a981734b02d5c2c0107ac131b4a11af4b"
+    },
+    "427598": {
+      "author": "Jayde Records Library",
+      "name": "AR15 pistol shot",
+      "url": "https://sfx.jayderecords.com/action/jayde-ar15-pistol-shot-f427598.wav",
+      "src": "https://sfx.jayderecords.com/action/jayde-ar15-pistol-shot-f427598.wav",
+      "license": "Creative Commons 0",
+      "sha256": "6a21da7da69b2fd3dad0f5f1c748a89af11bf9be461fb1ab42e50f70d7373709"
+    },
+    "448988": {
+      "author": "LilMati",
+      "name": "Shotgun, Ready 04.wav",
+      "url": "https://freesound.org/people/LilMati/sounds/448988/",
+      "src": "https://cdn.freesound.org/previews/448/448988_6142149-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "0191765a46f5c89f77d75c12c3b87273b370c364b7ce9a40ce513dd3ccec7ae2"
+    },
+    "500294": {
+      "author": "Bratish",
+      "name": "Shotgun Reload",
+      "url": "https://freesound.org/people/Bratish/sounds/500294/",
+      "src": "https://cdn.freesound.org/previews/500/500294_9995328-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "e4c513fcffff8fec7dbf30a2deee6f6e970e3572f5f5491a26a794b3104e4668"
+    },
+    "679878": {
+      "author": "AKkingStudio",
+      "name": "GunRack3.mp3",
+      "url": "https://freesound.org/people/AKkingStudio/sounds/679878/",
+      "src": "https://cdn.freesound.org/previews/679/679878_10842165-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "79e5e9f33baabff59eb3252c4ec205e9ead957d646ef06bed74627e75133fdc2"
+    },
+    "725696": {
+      "author": "areniporgen",
+      "name": "Heckler & Koch HK53",
+      "url": "https://freesound.org/people/areniporgen/sounds/725696/",
+      "src": "https://cdn.freesound.org/previews/725/725696_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "0e6ffcbf7e795f9367104e3b22c80866a9ce6a1bf997e4d8f3a4ccff062634e5"
+    },
+    "725798": {
+      "author": "areniporgen",
+      "name": "IWI Negev NG-7",
+      "url": "https://freesound.org/people/areniporgen/sounds/725798/",
+      "src": "https://cdn.freesound.org/previews/725/725798_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "b413cca15f79ac6c4f1203f4ab88aa711451423ee575a8f58a774dfa447acbbb"
+    },
+    "732250": {
+      "author": "areniporgen",
+      "name": "Heckler & Koch MP7 Suppressed (Semi & Full Auto)",
+      "url": "https://freesound.org/people/areniporgen/sounds/732250/",
+      "src": "https://cdn.freesound.org/previews/732/732250_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "380ff391f6a70cbf05117bcbcdc869a0e7e98e47b133e8928ef5241eca0afe4d"
+    },
+    "734055": {
+      "author": "areniporgen",
+      "name": "Guncrafter Industries Glock 20SF",
+      "url": "https://freesound.org/people/areniporgen/sounds/734055/",
+      "src": "https://cdn.freesound.org/previews/734/734055_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "23c07b6cf4001ba5597de46375f16a2ab96fd6b8fd722d3fc49d99ef46b38774"
+    },
+    "734061": {
+      "author": "areniporgen",
+      "name": "ASP Pistol",
+      "url": "https://freesound.org/people/areniporgen/sounds/734061/",
+      "src": "https://cdn.freesound.org/previews/734/734061_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "1194f8a989c3e8d660477ae4c08685db0853c08ae9b151c45fccace358dad342"
+    },
+    "734062": {
+      "author": "areniporgen",
+      "name": "Heckler & Koch USP45",
+      "url": "https://freesound.org/people/areniporgen/sounds/734062/",
+      "src": "https://cdn.freesound.org/previews/734/734062_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "c145d2019e7be251937ef63e51cabb5ec458cf0798db516cce2f0d6c9f0a40ba"
+    },
+    "736383": {
+      "author": "mosszaaa",
+      "name": "EQUIPTact_DumpPouch_DropMagazine_06",
+      "url": "https://freesound.org/people/mosszaaa/sounds/736383/",
+      "src": "https://cdn.freesound.org/previews/736/736383_7126825-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "380e972d350e5e12832942079d087ebc9548924e6396077e3a336c5f48acf7d1"
+    },
+    "737219": {
+      "author": "areniporgen",
+      "name": "Browning M2 chamber",
+      "url": "https://freesound.org/people/areniporgen/sounds/737219/",
+      "src": "https://cdn.freesound.org/previews/737/737219_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "55cf0ce84582d93b30da140ad085e45b889a5231916067440692b2c84696990b"
+    },
+    "737569": {
+      "author": "areniporgen",
+      "name": "Colt M4A1 SOCOM",
+      "url": "https://freesound.org/people/areniporgen/sounds/737569/",
+      "src": "https://cdn.freesound.org/previews/737/737569_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "1735b196b5db6369d734ee5731834e35c9ad17a2a32353e9d809b6c6c2ecb6f2"
+    },
+    "737570": {
+      "author": "areniporgen",
+      "name": "MacMillan Tac-50A1-R2 Suppressed",
+      "url": "https://freesound.org/people/areniporgen/sounds/737570/",
+      "src": "https://cdn.freesound.org/previews/737/737570_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "f4e5f79c3d4bb47c9a8d396564cd02fdd099c26e9fdd37bb75db563b9a2c4c8b"
+    },
+    "740896": {
+      "author": "areniporgen",
+      "name": "FN P90 (Full Auto)",
+      "url": "https://freesound.org/people/areniporgen/sounds/740896/",
+      "src": "https://cdn.freesound.org/previews/740/740896_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "328d70034d5bc3fcbd9b3dcdcd86129d06e1294690cd8749f9f26d17b16962b2"
+    },
+    "740897": {
+      "author": "areniporgen",
+      "name": "Colt 1911",
+      "url": "https://freesound.org/people/areniporgen/sounds/740897/",
+      "src": "https://cdn.freesound.org/previews/740/740897_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "4f0e672dc6c53018830d9b738313b8f68d48c409a40d4c8ac0551c96c3775c73"
+    },
+    "827945": {
+      "author": "areniporgen",
+      "name": "Springfield Armory 1911 Operator (Suppressed)",
+      "url": "https://freesound.org/people/areniporgen/sounds/827945/",
+      "src": "https://cdn.freesound.org/previews/827/827945_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "45785ae252577b3effedff6baf30f43da72a598c29174fc4668070aca20236a3"
+    },
+    "827946": {
+      "author": "areniporgen",
+      "name": "Springfield Armory 1911 Slide Release",
+      "url": "https://freesound.org/people/areniporgen/sounds/827946/",
+      "src": "https://cdn.freesound.org/previews/827/827946_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "22a70adaf176967f6298c63a22cfa0063a2cbe2a45d2899eece1efac6b2205cc"
+    },
+    "828786": {
+      "author": "areniporgen",
+      "name": "Glock 19X",
+      "url": "https://freesound.org/people/areniporgen/sounds/828786/",
+      "src": "https://cdn.freesound.org/previews/828/828786_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "7bbf32fe49358234899d1e4153f396c530f477fe1aea800fa1a3043758c574ef"
+    },
+    "828790": {
+      "author": "areniporgen",
+      "name": "SIG Sauer P226 (Suppressed)",
+      "url": "https://freesound.org/people/areniporgen/sounds/828790/",
+      "src": "https://cdn.freesound.org/previews/828/828790_15072041-hq.mp3",
+      "license": "Creative Commons 0",
+      "sha256": "3d17b56831ee9c0c52f7b0dcc75271762e9e9ee8f6a75275f3e2da45da15458a"
+    }
+  },
+  "cues": {
+    "burst_shot_0": [
+      427592,
+      827946,
+      828786
+    ],
+    "burst_shot_1": [
+      427592,
+      827946,
+      828786
+    ],
+    "burst_shot_2": [
+      427592,
+      827946,
+      828786
+    ],
+    "quiet_shot_0": [
+      734062,
+      827946,
+      828786
+    ],
+    "quiet_shot_1": [
+      734062,
+      827946,
+      828786
+    ],
+    "quiet_shot_2": [
+      734062,
+      827946,
+      828786
+    ],
+    "service_shot_0": [
+      427592,
+      734061,
+      827946
+    ],
+    "service_shot_1": [
+      427592,
+      734061,
+      827946
+    ],
+    "service_shot_2": [
+      427592,
+      734061,
+      827946
+    ],
+    "heavy_shot_0": [
+      231248,
+      734055,
+      827946
+    ],
+    "heavy_shot_1": [
+      231248,
+      734055,
+      827946
+    ],
+    "heavy_shot_2": [
+      231248,
+      734055,
+      827946
+    ],
+    "precision_pistol_shot_0": [
+      427598,
+      734061,
+      827946
+    ],
+    "precision_pistol_shot_1": [
+      427598,
+      734061,
+      827946
+    ],
+    "precision_pistol_shot_2": [
+      427598,
+      734061,
+      827946
+    ],
+    "dual_shot_0": [
+      159704,
+      734061,
+      827946
+    ],
+    "dual_shot_1": [
+      159704,
+      734061,
+      827946
+    ],
+    "dual_shot_2": [
+      159704,
+      734061,
+      827946
+    ],
+    "micro_shot_0": [
+      257874,
+      734062,
+      827946
+    ],
+    "micro_shot_1": [
+      257874,
+      734062,
+      827946
+    ],
+    "micro_shot_2": [
+      257874,
+      734062,
+      827946
+    ],
+    "silent_smg_shot_0": [
+      732250,
+      827946,
+      828790
+    ],
+    "silent_smg_shot_1": [
+      732250,
+      827946,
+      828790
+    ],
+    "silent_smg_shot_2": [
+      732250,
+      827946,
+      828790
+    ],
+    "compact_shot_0": [
+      201667,
+      427592,
+      827946
+    ],
+    "compact_shot_1": [
+      201667,
+      427592,
+      827946
+    ],
+    "compact_shot_2": [
+      201667,
+      427592,
+      827946
+    ],
+    "ump45_shot_0": [
+      734062,
+      740897,
+      827946
+    ],
+    "ump45_shot_1": [
+      734062,
+      740897,
+      827946
+    ],
+    "ump45_shot_2": [
+      734062,
+      740897,
+      827946
+    ],
+    "p_dw_shot_0": [
+      740896,
+      827946,
+      828786
+    ],
+    "p_dw_shot_1": [
+      740896,
+      827946,
+      828786
+    ],
+    "p_dw_shot_2": [
+      740896,
+      827946,
+      828786
+    ],
+    "assault_shot_0": [
+      231245,
+      351778,
+      827946
+    ],
+    "assault_shot_1": [
+      231245,
+      351778,
+      827946
+    ],
+    "assault_shot_2": [
+      231245,
+      351778,
+      827946
+    ],
+    "carbine_shot_0": [
+      187677,
+      737569,
+      827946
+    ],
+    "carbine_shot_1": [
+      187677,
+      737569,
+      827946
+    ],
+    "carbine_shot_2": [
+      187677,
+      737569,
+      827946
+    ],
+    "galil_shot_0": [
+      187677,
+      351778,
+      827946
+    ],
+    "galil_shot_1": [
+      187677,
+      351778,
+      827946
+    ],
+    "galil_shot_2": [
+      187677,
+      351778,
+      827946
+    ],
+    "economy_rifle_shot_0": [
+      196400,
+      725696,
+      827946
+    ],
+    "economy_rifle_shot_1": [
+      196400,
+      725696,
+      827946
+    ],
+    "economy_rifle_shot_2": [
+      196400,
+      725696,
+      827946
+    ],
+    "optical_shot_0": [
+      187677,
+      196400,
+      827946
+    ],
+    "optical_shot_1": [
+      187677,
+      196400,
+      827946
+    ],
+    "optical_shot_2": [
+      187677,
+      196400,
+      827946
+    ],
+    "scoped_shot_0": [
+      187677,
+      737569,
+      827946
+    ],
+    "scoped_shot_1": [
+      187677,
+      737569,
+      827946
+    ],
+    "scoped_shot_2": [
+      187677,
+      737569,
+      827946
+    ],
+    "machinegun_shot_0": [
+      231245,
+      725798,
+      827946
+    ],
+    "machinegun_shot_1": [
+      231245,
+      725798,
+      827946
+    ],
+    "machinegun_shot_2": [
+      231245,
+      725798,
+      827946
+    ],
+    "scatter_shot_0": [
+      159705,
+      257963
+    ],
+    "scatter_shot_1": [
+      159705,
+      257963
+    ],
+    "scatter_shot_2": [
+      159705,
+      257963
+    ],
+    "auto_scatter_shot_0": [
+      257963,
+      386758,
+      827946
+    ],
+    "auto_scatter_shot_1": [
+      257963,
+      386758,
+      827946
+    ],
+    "auto_scatter_shot_2": [
+      257963,
+      386758,
+      827946
+    ],
+    "light_sniper_shot_0": [
+      182051,
+      386842
+    ],
+    "light_sniper_shot_1": [
+      182051,
+      386842
+    ],
+    "light_sniper_shot_2": [
+      182051,
+      386842
+    ],
+    "semi_sniper_shot_0": [
+      196400,
+      386842,
+      827946
+    ],
+    "semi_sniper_shot_1": [
+      196400,
+      386842,
+      827946
+    ],
+    "semi_sniper_shot_2": [
+      196400,
+      386842,
+      827946
+    ],
+    "marksman_shot_0": [
+      231245,
+      351777,
+      737570
+    ],
+    "marksman_shot_1": [
+      231245,
+      351777,
+      737570
+    ],
+    "marksman_shot_2": [
+      231245,
+      351777,
+      737570
+    ],
+    "g3sg1_shot_0": [
+      231245,
+      386842,
+      827946
+    ],
+    "g3sg1_shot_1": [
+      231245,
+      386842,
+      827946
+    ],
+    "g3sg1_shot_2": [
+      231245,
+      386842,
+      827946
+    ],
+    "quiet_suppressed_0": [
+      827945,
+      827946,
+      828790
+    ],
+    "quiet_suppressed_1": [
+      827945,
+      827946,
+      828790
+    ],
+    "quiet_suppressed_2": [
+      827945,
+      827946,
+      828790
+    ],
+    "carbine_suppressed_0": [
+      732250,
+      737570,
+      827946
+    ],
+    "carbine_suppressed_1": [
+      732250,
+      737570,
+      827946
+    ],
+    "carbine_suppressed_2": [
+      732250,
+      737570,
+      827946
+    ],
+    "burst_draw": [
+      448988,
+      736383
+    ],
+    "burst_aim": [
+      736383
+    ],
+    "burst_inspect": [
+      351778,
+      448988
+    ],
+    "burst_holster": [
+      159704,
+      736383
+    ],
+    "burst_dry": [
+      159704,
+      448988
+    ],
+    "burst_release": [
+      351778,
+      448988
+    ],
+    "burst_out": [
+      386741,
+      448988,
+      736383
+    ],
+    "burst_in": [
+      448988,
+      679878,
+      736383
+    ],
+    "burst_rack": [
+      500294,
+      827946
+    ],
+    "burst_switch": [
+      448988
+    ],
+    "quiet_draw": [
+      351778,
+      827946
+    ],
+    "quiet_aim": [
+      736383
+    ],
+    "quiet_inspect": [
+      351778,
+      827946
+    ],
+    "quiet_holster": [
+      159704,
+      736383
+    ],
+    "quiet_dry": [
+      159704,
+      827946
+    ],
+    "quiet_release": [
+      351778,
+      827946
+    ],
+    "quiet_out": [
+      386741,
+      736383,
+      827946
+    ],
+    "quiet_in": [
+      679878,
+      736383,
+      827946
+    ],
+    "quiet_rack": [
+      500294,
+      827946
+    ],
+    "quiet_thread": [
+      139001,
+      386741
+    ],
+    "service_draw": [
+      94122,
+      736383
+    ],
+    "service_aim": [
+      736383
+    ],
+    "service_inspect": [
+      94122,
+      351778
+    ],
+    "service_holster": [
+      159704,
+      736383
+    ],
+    "service_dry": [
+      94122,
+      159704
+    ],
+    "service_release": [
+      94122,
+      351778
+    ],
+    "service_out": [
+      94122,
+      386741,
+      736383
+    ],
+    "service_in": [
+      94122,
+      679878,
+      736383
+    ],
+    "service_rack": [
+      500294,
+      827946
+    ],
+    "heavy_draw": [
+      351777,
+      736383
+    ],
+    "heavy_aim": [
+      736383
+    ],
+    "heavy_inspect": [
+      351777,
+      351778
+    ],
+    "heavy_holster": [
+      159704,
+      736383
+    ],
+    "heavy_dry": [
+      159704,
+      351777
+    ],
+    "heavy_release": [
+      351777,
+      351778
+    ],
+    "heavy_out": [
+      351777,
+      386741,
+      736383
+    ],
+    "heavy_in": [
+      351777,
+      679878,
+      736383
+    ],
+    "heavy_rack": [
+      500294,
+      827946
+    ],
+    "precision_pistol_draw": [
+      351778
+    ],
+    "precision_pistol_aim": [
+      736383
+    ],
+    "precision_pistol_inspect": [
+      351778
+    ],
+    "precision_pistol_holster": [
+      159704,
+      736383
+    ],
+    "precision_pistol_dry": [
+      159704,
+      351778
+    ],
+    "precision_pistol_release": [
+      351778
+    ],
+    "precision_pistol_out": [
+      351778,
+      386741,
+      736383
+    ],
+    "precision_pistol_in": [
+      351778,
+      679878,
+      736383
+    ],
+    "precision_pistol_rack": [
+      500294,
+      827946
+    ],
+    "dual_draw": [
+      448988,
+      736383
+    ],
+    "dual_aim": [
+      736383
+    ],
+    "dual_inspect": [
+      351778,
+      448988
+    ],
+    "dual_holster": [
+      159704,
+      736383
+    ],
+    "dual_dry": [
+      159704,
+      448988
+    ],
+    "dual_release": [
+      351778,
+      448988
+    ],
+    "dual_out": [
+      386741,
+      448988,
+      736383
+    ],
+    "dual_in": [
+      448988,
+      679878,
+      736383
+    ],
+    "dual_rack": [
+      500294,
+      827946
+    ],
+    "micro_draw": [
+      736383,
+      827946
+    ],
+    "micro_aim": [
+      736383
+    ],
+    "micro_inspect": [
+      351778,
+      827946
+    ],
+    "micro_holster": [
+      159704,
+      736383
+    ],
+    "micro_dry": [
+      159704,
+      827946
+    ],
+    "micro_release": [
+      351778,
+      827946
+    ],
+    "micro_out": [
+      679878,
+      736383,
+      827946
+    ],
+    "micro_in": [
+      351778,
+      736383,
+      827946
+    ],
+    "micro_rack": [
+      679878,
+      737219
+    ],
+    "silent_smg_draw": [
+      94122,
+      351778
+    ],
+    "silent_smg_aim": [
+      736383
+    ],
+    "silent_smg_inspect": [
+      94122,
+      351778
+    ],
+    "silent_smg_holster": [
+      159704,
+      736383
+    ],
+    "silent_smg_dry": [
+      94122,
+      159704
+    ],
+    "silent_smg_release": [
+      94122,
+      351778
+    ],
+    "silent_smg_out": [
+      94122,
+      679878,
+      736383
+    ],
+    "silent_smg_in": [
+      94122,
+      351778,
+      736383
+    ],
+    "silent_smg_rack": [
+      351778,
+      737219
+    ],
+    "compact_draw": [
+      351777,
+      736383
+    ],
+    "compact_aim": [
+      736383
+    ],
+    "compact_inspect": [
+      351777,
+      351778
+    ],
+    "compact_holster": [
+      159704,
+      736383
+    ],
+    "compact_dry": [
+      159704,
+      351777
+    ],
+    "compact_release": [
+      351777,
+      351778
+    ],
+    "compact_out": [
+      351777,
+      679878,
+      736383
+    ],
+    "compact_in": [
+      351777,
+      351778,
+      736383
+    ],
+    "compact_rack": [
+      737219
+    ],
+    "ump45_draw": [
+      351778,
+      736383
+    ],
+    "ump45_aim": [
+      736383
+    ],
+    "ump45_inspect": [
+      351778
+    ],
+    "ump45_holster": [
+      159704,
+      736383
+    ],
+    "ump45_dry": [
+      159704,
+      351778
+    ],
+    "ump45_release": [
+      351778
+    ],
+    "ump45_out": [
+      351778,
+      679878,
+      736383
+    ],
+    "ump45_in": [
+      351778,
+      736383
+    ],
+    "ump45_rack": [
+      386741,
+      737219
+    ],
+    "p_dw_draw": [
+      351778,
+      448988
+    ],
+    "p_dw_aim": [
+      736383
+    ],
+    "p_dw_inspect": [
+      351778,
+      448988
+    ],
+    "p_dw_holster": [
+      159704,
+      736383
+    ],
+    "p_dw_dry": [
+      159704,
+      448988
+    ],
+    "p_dw_release": [
+      351778,
+      448988
+    ],
+    "p_dw_out": [
+      448988,
+      679878,
+      736383
+    ],
+    "p_dw_in": [
+      351778,
+      448988,
+      736383
+    ],
+    "p_dw_rack": [
+      500294,
+      737219
+    ],
+    "assault_draw": [
+      736383,
+      827946
+    ],
+    "assault_aim": [
+      736383
+    ],
+    "assault_inspect": [
+      351778,
+      827946
+    ],
+    "assault_holster": [
+      159704,
+      736383
+    ],
+    "assault_dry": [
+      159704,
+      827946
+    ],
+    "assault_release": [
+      351778,
+      827946
+    ],
+    "assault_out": [
+      351778,
+      736383,
+      827946
+    ],
+    "assault_in": [
+      351778,
+      736383,
+      827946
+    ],
+    "assault_rack": [
+      351778,
+      827946
+    ],
+    "carbine_draw": [
+      94122,
+      736383
+    ],
+    "carbine_aim": [
+      736383
+    ],
+    "carbine_inspect": [
+      94122,
+      351778
+    ],
+    "carbine_holster": [
+      159704,
+      736383
+    ],
+    "carbine_dry": [
+      94122,
+      159704
+    ],
+    "carbine_release": [
+      94122,
+      351778
+    ],
+    "carbine_out": [
+      94122,
+      351778,
+      736383
+    ],
+    "carbine_in": [
+      94122,
+      351778,
+      736383
+    ],
+    "carbine_rack": [
+      351778,
+      737219
+    ],
+    "carbine_thread": [
+      139001,
+      386741
+    ],
+    "galil_draw": [
+      351777,
+      351778
+    ],
+    "galil_aim": [
+      736383
+    ],
+    "galil_inspect": [
+      351777,
+      351778
+    ],
+    "galil_holster": [
+      159704,
+      736383
+    ],
+    "galil_dry": [
+      159704,
+      351777
+    ],
+    "galil_release": [
+      351777,
+      351778
+    ],
+    "galil_out": [
+      351777,
+      351778,
+      736383
+    ],
+    "galil_in": [
+      351777,
+      351778,
+      736383
+    ],
+    "galil_rack": [
+      351777,
+      351778
+    ],
+    "economy_rifle_draw": [
+      351778,
+      736383
+    ],
+    "economy_rifle_aim": [
+      736383
+    ],
+    "economy_rifle_inspect": [
+      351778
+    ],
+    "economy_rifle_holster": [
+      159704,
+      736383
+    ],
+    "economy_rifle_dry": [
+      159704,
+      351778
+    ],
+    "economy_rifle_release": [
+      351778
+    ],
+    "economy_rifle_out": [
+      351778,
+      736383
+    ],
+    "economy_rifle_in": [
+      351778,
+      736383
+    ],
+    "economy_rifle_rack": [
+      386741,
+      737219
+    ],
+    "economy_rifle_switch": [
+      351778,
+      448988
+    ],
+    "optical_draw": [
+      448988,
+      736383
+    ],
+    "optical_aim": [
+      736383
+    ],
+    "optical_inspect": [
+      351778,
+      448988
+    ],
+    "optical_holster": [
+      159704,
+      736383
+    ],
+    "optical_dry": [
+      159704,
+      448988
+    ],
+    "optical_release": [
+      351778,
+      448988
+    ],
+    "optical_out": [
+      351778,
+      448988,
+      736383
+    ],
+    "optical_in": [
+      351778,
+      448988,
+      736383
+    ],
+    "optical_rack": [
+      500294,
+      737219
+    ],
+    "optical_zoom": [
+      139001,
+      448988
+    ],
+    "scoped_draw": [
+      351778,
+      827946
+    ],
+    "scoped_aim": [
+      736383
+    ],
+    "scoped_inspect": [
+      351778,
+      827946
+    ],
+    "scoped_holster": [
+      159704,
+      736383
+    ],
+    "scoped_dry": [
+      159704,
+      827946
+    ],
+    "scoped_release": [
+      351778,
+      827946
+    ],
+    "scoped_out": [
+      351778,
+      736383,
+      827946
+    ],
+    "scoped_in": [
+      351778,
+      736383,
+      827946
+    ],
+    "scoped_rack": [
+      679878,
+      737219
+    ],
+    "scoped_zoom": [
+      139001,
+      827946
+    ],
+    "machinegun_draw": [
+      94122,
+      736383
+    ],
+    "machinegun_aim": [
+      736383
+    ],
+    "machinegun_inspect": [
+      94122,
+      351778
+    ],
+    "machinegun_holster": [
+      159704,
+      736383
+    ],
+    "machinegun_dry": [
+      94122,
+      159704
+    ],
+    "machinegun_release": [
+      94122,
+      351778
+    ],
+    "machinegun_out": [
+      315753,
+      737219
+    ],
+    "machinegun_in": [
+      139001,
+      737219
+    ],
+    "machinegun_rack": [
+      351778,
+      737219
+    ],
+    "scatter_draw": [
+      351777,
+      736383
+    ],
+    "scatter_aim": [
+      736383
+    ],
+    "scatter_inspect": [
+      351777,
+      351778
+    ],
+    "scatter_holster": [
+      159704,
+      736383
+    ],
+    "scatter_dry": [
+      159704,
+      351777
+    ],
+    "scatter_release": [
+      351777,
+      351778
+    ],
+    "scatter_out": [
+      159705
+    ],
+    "scatter_in": [
+      159705
+    ],
+    "scatter_shell": [
+      108793,
+      145209
+    ],
+    "scatter_rack": [
+      200966
+    ],
+    "scatter_bolt_open": [
+      159705,
+      200966
+    ],
+    "scatter_bolt_close": [
+      159705,
+      200966
+    ],
+    "auto_scatter_draw": [
+      351778
+    ],
+    "auto_scatter_aim": [
+      736383
+    ],
+    "auto_scatter_inspect": [
+      351778
+    ],
+    "auto_scatter_holster": [
+      159704,
+      736383
+    ],
+    "auto_scatter_dry": [
+      159704,
+      351778
+    ],
+    "auto_scatter_release": [
+      351778
+    ],
+    "auto_scatter_out": [
+      159705
+    ],
+    "auto_scatter_in": [
+      159705
+    ],
+    "auto_scatter_shell": [
+      108793,
+      145209
+    ],
+    "auto_scatter_rack": [
+      200966
+    ],
+    "light_sniper_draw": [
+      448988,
+      736383
+    ],
+    "light_sniper_aim": [
+      736383
+    ],
+    "light_sniper_inspect": [
+      351778,
+      448988
+    ],
+    "light_sniper_holster": [
+      159704,
+      736383
+    ],
+    "light_sniper_dry": [
+      159704,
+      448988
+    ],
+    "light_sniper_release": [
+      351778,
+      448988
+    ],
+    "light_sniper_out": [
+      351778,
+      448988,
+      736383
+    ],
+    "light_sniper_in": [
+      351778,
+      448988,
+      736383
+    ],
+    "light_sniper_rack": [
+      500294,
+      737219
+    ],
+    "light_sniper_bolt_open": [
+      351777,
+      737219
+    ],
+    "light_sniper_bolt_close": [
+      351777,
+      737219
+    ],
+    "light_sniper_zoom": [
+      139001,
+      448988
+    ],
+    "semi_sniper_draw": [
+      736383,
+      827946
+    ],
+    "semi_sniper_aim": [
+      736383
+    ],
+    "semi_sniper_inspect": [
+      351778,
+      827946
+    ],
+    "semi_sniper_holster": [
+      159704,
+      736383
+    ],
+    "semi_sniper_dry": [
+      159704,
+      827946
+    ],
+    "semi_sniper_release": [
+      351778,
+      827946
+    ],
+    "semi_sniper_out": [
+      351778,
+      736383,
+      827946
+    ],
+    "semi_sniper_in": [
+      351778,
+      736383,
+      827946
+    ],
+    "semi_sniper_rack": [
+      679878,
+      737219
+    ],
+    "semi_sniper_zoom": [
+      139001,
+      827946
+    ],
+    "marksman_draw": [
+      94122,
+      351778
+    ],
+    "marksman_aim": [
+      736383
+    ],
+    "marksman_inspect": [
+      94122,
+      351778
+    ],
+    "marksman_holster": [
+      159704,
+      736383
+    ],
+    "marksman_dry": [
+      94122,
+      159704
+    ],
+    "marksman_release": [
+      94122,
+      351778
+    ],
+    "marksman_out": [
+      94122,
+      351778,
+      736383
+    ],
+    "marksman_in": [
+      94122,
+      351778,
+      736383
+    ],
+    "marksman_rack": [
+      351778,
+      737219
+    ],
+    "marksman_bolt_open": [
+      351777,
+      737219
+    ],
+    "marksman_bolt_close": [
+      351777,
+      737219
+    ],
+    "marksman_zoom": [
+      94122,
+      139001
+    ],
+    "g3sg1_draw": [
+      351777,
+      736383
+    ],
+    "g3sg1_aim": [
+      736383
+    ],
+    "g3sg1_inspect": [
+      351777,
+      351778
+    ],
+    "g3sg1_holster": [
+      159704,
+      736383
+    ],
+    "g3sg1_dry": [
+      159704,
+      351777
+    ],
+    "g3sg1_release": [
+      351777,
+      351778
+    ],
+    "g3sg1_out": [
+      351777,
+      351778,
+      736383
+    ],
+    "g3sg1_in": [
+      351777,
+      351778,
+      736383
+    ],
+    "g3sg1_rack": [
+      737219
+    ],
+    "g3sg1_zoom": [
+      139001,
+      351777
+    ],
+    "flash_holster": [
+      67605,
+      736383
+    ],
+    "flash_draw": [
+      336562,
+      736383
+    ],
+    "flash_pin": [
+      336562,
+      351778
+    ],
+    "flash_throw": [
+      344408,
+      351778
+    ],
+    "flash_bounce": [
+      166509,
+      337233
+    ],
+    "frag_holster": [
+      67605,
+      736383
+    ],
+    "frag_draw": [
+      336562,
+      736383
+    ],
+    "frag_pin": [
+      336562,
+      351778
+    ],
+    "frag_throw": [
+      344408,
+      351778
+    ],
+    "frag_bounce": [
+      166509,
+      337233
+    ],
+    "smoke_holster": [
+      67605,
+      736383
+    ],
+    "smoke_draw": [
+      336562,
+      736383
+    ],
+    "smoke_pin": [
+      336562,
+      351778
+    ],
+    "smoke_throw": [
+      344408,
+      351778
+    ],
+    "smoke_bounce": [
+      166509,
+      337233
+    ],
+    "bomb_holster": [
+      67605,
+      736383
+    ],
+    "bomb_draw": [
+      336562,
+      736383
+    ],
+    "bomb_pin": [
+      336562,
+      351778
+    ],
+    "bomb_throw": [
+      344408,
+      351778
+    ],
+    "utility_holster": [
+      67605,
+      736383
+    ],
+    "utility_draw": [
+      259556,
+      736383
+    ],
+    "utility_slash": [
+      259556,
+      344408
+    ],
+    "utility_stab": [
+      259559,
+      344408
+    ],
+    "utility_hit": [
+      259559,
+      346693
+    ],
+    "frag_detonate": [
+      67470,
+      231245
+    ],
+    "flash_detonate": [
+      187677,
+      414515
+    ],
+    "smoke_detonate": [
+      367125,
+      414515
+    ],
+    "run_0": [
+      273116,
+      273117,
+      351778
+    ],
+    "run_1": [
+      273116,
+      273117,
+      351778
+    ],
+    "run_2": [
+      273116,
+      273117,
+      351778
+    ],
+    "run_3": [
+      273116,
+      273117,
+      351778
+    ],
+    "run_4": [
+      273116,
+      273117,
+      351778
+    ],
+    "run_5": [
+      273116,
+      273117,
+      351778
+    ],
+    "jump_0": [
+      219673,
+      351778,
+      736383
+    ],
+    "land_0": [
+      166509,
+      219673,
+      315753,
+      346693
+    ],
+    "jump_1": [
+      219673,
+      351778,
+      736383
+    ],
+    "land_1": [
+      166509,
+      219673,
+      315753,
+      346693
+    ],
+    "jump_2": [
+      219673,
+      351778,
+      736383
+    ],
+    "land_2": [
+      166509,
+      219673,
+      315753,
+      346693
+    ]
+  }
+}

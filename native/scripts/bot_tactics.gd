@@ -8,6 +8,7 @@ const PROFILES := {
     "litomysl": {"vision":48.0,"range":16.0,"ring":5.5,"flank":14.0,"cover":6.0},
     "kvetnice": {"vision":72.0,"range":27.0,"ring":9.0,"flank":24.0,"cover":9.0},
 }
+var hazards:Array[Dictionary]=[]
 var positions:Dictionary = {}
 var approaches:Dictionary = {}
 var flanks:Dictionary = {}
@@ -23,6 +24,7 @@ static func profile(map_id:String) -> Dictionary:
     return PROFILES[map_id]
 
 func reset() -> void:
+    hazards.clear()
     positions.clear()
     approaches.clear()
     flanks.clear()
@@ -102,7 +104,7 @@ func guard(game:CityGame, actor:CityActor, center:Vector3, number:int, radius:fl
     var watch := approach(game,center,incoming)
     var forward := watch-center
     forward.y = 0.0
-    var angle := (float(number % 10)*2.39996) + 0.48
+    var angle := (float(number)*2.39996) + 0.48
     var offset := forward.normalized().rotated(Vector3.UP,angle) * radius
     var target := position_near(game,center,offset,radius+2.2,watch)
     return {"target":target,"stop":0.9,"watch":watch-actor.position,"role":role,"anchor":center,"leash":radius+5.0}
@@ -244,3 +246,133 @@ func hostage_cover(game:CityGame, actor:CityActor, number:int, radius:float) -> 
         plan={"index":index,"escort":hostage.escort,"center":center,"until":game.now+2.5}
         escort_support[actor.actor_id]=plan
     return guard(game,actor,plan.center,number,radius*0.65,CityRules.ATTACKERS,"support")
+
+# Each life moves one place through the team's legal arsenal. Spread
+# scoped rifles out so the opening group still has close-range support.
+func loadout(game:CityGame, actor:CityActor) -> Dictionary:
+    var attack := actor.team==CityRules.ATTACKERS
+    var primary := ["assault" if attack else "carbine","marksman","compact",
+        "optical" if attack else "scoped","scatter","galil" if attack else "economy_rifle",
+        "p_dw","light_sniper","ump45","machinegun","micro" if attack else "silent_smg",
+        "g3sg1" if attack else "semi_sniper","auto_scatter"]
+    var pistol := ["burst","heavy","service","dual" if attack else "precision_pistol","quiet"]
+    var life := actor.deaths if game.domination else maxi(0,game.rules.round_number-1)
+    var index := rank(game,actor)+life
+    var utilities := [["frag","smoke"],["smoke","flash"],["flash","frag"]]
+    return {"primary":primary[index%primary.size()],"secondary":pistol[index%pistol.size()],
+        "grenades":utilities[index%3],"armor":true}
+
+func purchase(game:CityGame, actor:CityActor) -> void:
+    var kit := loadout(game,actor)
+    var available:Array[String]=[]
+    for id:String in game.equipment:
+        var spec:Dictionary=game.equipment[id]
+        if spec.slot!="primary" or int(spec.price)>actor.credits: continue
+        if spec.team!="both" and (spec.team=="defenders")!=(actor.team==CityRules.DEFENDERS): continue
+        available.append(id)
+    var number:=rank(game,actor)
+    # Some players bank credits across losses for expensive rifles.
+    var saving:=number%5==1 and not actor.inventory.has("primary") and actor.credits<4750
+    if not saving:
+        if number%5==1 and actor.credits>=4750 and not actor.inventory.has("primary"):
+            actor.buy("marksman")
+        elif kit.primary in available and (not actor.inventory.has("primary") or actor.credits>=int(game.equipment[kit.primary].price)+1200):
+            actor.buy(kit.primary)
+        elif not actor.inventory.has("primary") and not available.is_empty():
+            actor.buy(available[(number+game.rules.round_number)%available.size()])
+        if not actor.inventory.has("primary") and number%3!=0: actor.buy(kit.secondary)
+        actor.buy("armor")
+        if game.game_mode=="bomb" and actor.team==CityRules.DEFENDERS: actor.buy("kit")
+        if actor.inventory.has("primary"):
+            actor.buy("primary_ammo")
+            actor.buy(kit.secondary)
+        for id in kit.grenades:
+            if not actor.inventory.has(game.equipment[id].slot): actor.buy(id)
+        game.fill_ammo(actor,"primary_ammo")
+    game.fill_ammo(actor,"secondary_ammo")
+    actor.equip(actor.inventory.get("primary",actor.inventory.secondary))
+
+# Record the exposed stretch, not the shooter's position. Routes already
+# crossing it are reconsidered on their next staggered progress check.
+func danger(game:CityGame,team:int,point:Vector3,lifetime:float) -> void:
+    for i in range(hazards.size()-1,-1,-1):
+        var old:=hazards[i]
+        if old.until<=game.now: hazards.remove_at(i)
+        elif old.team==team and point.distance_squared_to(old.point)<16.0:
+            old.until=maxf(old.until,game.now+lifetime)
+            return
+    if hazards.size()>=24: hazards.pop_front()
+    hazards.append({"point":point,"team":team,"until":game.now+lifetime})
+    for id in game.bot_routes:
+        var mate:CityActor=game.players.get(id)
+        if not mate or mate.team!=team: continue
+        var route:Dictionary=game.bot_routes[id]
+        for j in range(route.index,mini(route.index+12,route.path.size())):
+            if point.distance_squared_to(route.path[j])<49.0:
+                route.unsafe=true
+                break
+
+func incoming(game:CityGame,shooter:CityActor,origin:Vector3,end:Vector3) -> void:
+    if origin.distance_squared_to(end)<0.01: return
+    for id in game.bot_brains:
+        var a:CityActor=game.players.get(id)
+        if not a or not a.alive or a.team==shooter.team: continue
+        var chest:=a.position+Vector3.UP*1.22
+        var near:=Geometry3D.get_closest_point_to_segment(chest,origin,end)
+        if near.distance_squared_to(chest)>2.6*2.6 or not game.clear_reach(chest,near): continue
+        var brain=game.bot_brains[id]
+        if game.now>=brain.pressure_until: danger(game,a.team,a.position,3.8)
+        # A near miss supplies a rough bearing, never a target or range.
+        brain.suppress(a,origin-end,game.now)
+
+func route_costs(game:CityGame,actor:CityActor,previous:Dictionary,blocked:bool) -> Dictionary:
+    var costs:Dictionary={}
+    var arena:=game.arena
+    var phase:=actor.actor_id*2.4+game.now*.41+actor.deaths*1.7+game.rules.round_number
+    var strength:=.22+.09*sin(phase)
+    # Vary local edge costs across rounds and respawns, even for the first
+    # bot out of spawn. Never penalize a route just because it is long.
+    var origin:=arena.navigation_cell(actor.position)
+    for x in range(-2,3):
+        for z in range(-2,3):
+            for node in arena.navigation_cells.get(origin+Vector2i(x,z),[]):
+                costs[node]=.055*(1.0+sin(node*1.37+phase))
+    for id in game.bot_routes:
+        var mate:CityActor=game.players.get(id)
+        if not mate or mate.team!=actor.team or not mate.alive or mate==actor: continue
+        var route:Dictionary=game.bot_routes[id]
+        # Reserve only the upcoming part, never the entire street forever.
+        for j in range(route.index,mini(route.path.size(),route.index+16)):
+            var node:int=arena.route_ids.get(route.path[j],-1)
+            if node>=0: costs[node]=minf(.55,costs.get(node,0.0)+strength)
+    for area in hazards:
+        if area.team!=actor.team or game.now>=area.until: continue
+        var cell:=arena.navigation_cell(area.point)
+        for x in range(-2,3):
+            for z in range(-2,3):
+                for id in arena.navigation_cells.get(cell+Vector2i(x,z),[]):
+                    var distance:=arena.navigation.get_point_position(id).distance_to(area.point)
+                    if distance<8.0: costs[id]=costs.get(id,0.0)+(8.0-distance)*minf(1.0,area.until-game.now)
+    if blocked and previous.index<previous.path.size():
+        var blocked_node:int=arena.route_ids.get(previous.path[previous.index],-1)
+        if blocked_node>=0: costs[blocked_node]=9.0
+    return costs
+
+# Short-range separation is independent of head rotation and path planning.
+# Split before reaching the back of a teammate, then rejoin the path.
+func spacing(game:CityGame,actor:CityActor,ahead:Vector3,state:Dictionary) -> Vector3:
+    if game.now>=float(state.get("steer_at",-INF)):
+        state.steer_at=game.now+0.12
+        var side:=ahead.cross(Vector3.UP)
+        var push:=0.0
+        for mate:CityActor in game.players.values():
+            if not mate.alive or mate==actor or mate.team!=actor.team: continue
+            var offset:=mate.position-actor.position
+            if offset.length_squared()>16.0: continue
+            var forward:=ahead.dot(offset)
+            var across:=side.dot(offset)
+            if forward<-.35 or absf(across)>1.9: continue
+            var sign_side:=signf(across) if absf(across)>.18 else (1.0 if absi(actor.actor_id)%2 else -1.0)
+            push-=sign_side*(1.9-absf(across))*(1.0-maxf(0,forward)*.25)
+        state.push=side*clampf(push,-1.15,1.15)
+    return (ahead+Vector3(state.push)).normalized()
