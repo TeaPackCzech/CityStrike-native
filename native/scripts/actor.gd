@@ -620,4 +620,4 @@ func apply_snapshot(s: Dictionary, preserve_motion: bool = false) -> void:
 func _process(delta:float) -> void:
     if network_motion_active: advance_network_motion(delta)
     handling.replica_step(delta)
-    body.advance(delta)
+    body.advance(delta,true)

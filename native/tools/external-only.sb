@@ -2,3 +2,8 @@
 (allow default)
 (deny file-write*)
 (allow file-write* (subpath (param "PROJECT")) (subpath (param "BUILD")) (literal "/dev/null") (literal "/dev/zero") (regex #"^/dev/(tty|fd|pty)"))
+
+; MetalFX Temporal compiles MPSGraph and ANE graphs in these OS-managed
+; temporary directories. The account-specific macOS temp root can change.
+(allow file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/com[.]apple[.]MetalPerformanceShadersGraph(/|$)"))
+(allow file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/TemporaryItems/NSIRD_CityStrike_[^/]+(/|$)"))

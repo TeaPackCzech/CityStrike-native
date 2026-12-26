@@ -70,6 +70,8 @@ var first_sync := true
 var touchdown := 1.0
 var fallen_from := 0.0
 var was_alive := true
+var pose_pending := 0.0
+var pose_previous_first := false
 
 func setup(owner_actor, selection: int) -> void:
     actor=owner_actor
@@ -114,6 +116,8 @@ func reset_pose() -> void:
     var rig=motion.sk
     motion=Motion.new()
     motion.bind(rig)
+    pose_pending=0.0
+    pose_previous_first=false
     motion.time=absf(float(actor.actor_id)*.297)
     motion.cycle=fposmod(float(actor.actor_id)*.618034,1.)
     foot_yaw=actor.yaw
@@ -208,7 +212,21 @@ func light_hands(is_view:bool) -> void:
         for m in current.find_children("*","MeshInstance3D",true,false):m.layers|=VIEW_DETAIL
         lit_weapon=current
 
-func advance(dt:float) -> void:
+# Presentation LOD only. Keep the local/camera actor and nearby operators at
+# full frequency. Off-camera actors still update movement, action ages and
+# weapon state every frame, and discharge explicitly requests a fresh pose.
+func solve_rate(camera:Camera3D) -> float:
+    if not is_instance_valid(camera):return 0.0
+    var center:Vector3=actor.global_position+Vector3.UP*.9
+    var distance:=camera.global_position.distance_to(center)
+    if distance<18.0:return 0.0
+    var in_view:=camera.is_position_in_frustum(center) or camera.is_position_in_frustum(center+Vector3.UP*.85) or camera.is_position_in_frustum(center-Vector3.UP*.85)
+    if in_view:return 0.0
+    # The main camera can miss a reflected or shadow-casting actor. Keep
+    # periodic poses rather than suppressing the operator or its shadows.
+    return 20.0 if distance<40.0 else 15.0
+
+func advance(dt:float, use_lod:bool=false) -> void:
     if not is_instance_valid(actor.mount) or actor.mount.get_child_count()==0:return
     var m=motion
     var first:bool=actor.alive and (actor.local_view or actor.camera.current)
@@ -226,6 +244,9 @@ func advance(dt:float) -> void:
     m.shot_age+=dt
     m.fps=first
     m.fallen=0.0 if actor.alive else minf(1.0,m.fallen+dt/.93)
+    if use_lod and dt>0.0 and not actor.alive and not actor.visible:
+        pose_pending=0.0
+        return
     var scope:bool=is_view and socketed and layer.scoped()
     visual.visible=not scope
     light_hands(is_view and not scope)
@@ -302,8 +323,18 @@ func advance(dt:float) -> void:
         var mag:Transform3D=root_pose*sockets.get_node("Magazine").transform
         m.tools={"frame":root_pose,"model":kind,"home":layer.support_home,"right":grip,"left":support,"mag":mag,"ak":kind=="ak47","pull":layer.index_finger.rotation.y,"clip":layer.action,"progress":layer.elapsed/maxf(.001,layer.duration)}
         if is_view:m.tools.view=Transform3D(Basis.IDENTITY,Vector3(0,1.66,0))*actor.mount.transform
+    pose_pending+=dt
+    var rate:=0.0
+    if use_lod and dt>0.0 and actor.alive and not first and not pose_previous_first and m.shot_age>.15 and m.hit_age>.15 and m.equip<.01 and not using_item and layer.action.is_empty():
+        rate=solve_rate(actor.get_viewport().get_camera_3d())
+    pose_previous_first=first
+    # Each operator starts with its own time offset. Their distant solves
+    # therefore spread across frames instead of all firing on the same tick.
+    if rate>0.0 and floor(m.time*rate)==floor((m.time-dt)*rate) and pose_pending<1.0/rate+dt:
+        return
     m.floor_space=actor.global_transform
-    m.floor_dt=dt
+    m.floor_dt=pose_pending
+    pose_pending=0.0
     m.evaluate()
     if not first:
         if cases>=0:

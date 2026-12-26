@@ -34,3 +34,7 @@ Na serveru je nutné převzít společné skripty včetně `scripts/game.gd`, `s
 Po `git pull` a `git lfs pull` proveď nový import Godotu 4.8 (`godot --headless --path native --editor --import --quit`). Dedikovaný server na cílovém PC je samostatný výstup jeho vývojového projektu; tento update poskytuje synchronizované společné zdroje pro jeho sestavení.
 
 Operátoři V3 používají 54kostrovou kostru, detailní FPS ruce `operators/fp_hands.glb`, aktualizované čtyři světové modely a M4A1. Při aktualizaci serveru přebírej společné skripty `operators/motion.gd`, `operators/operator.gd`, `scripts/map_assets.gd` a `scripts/game.gd` společně s modely a importními metadaty. Nové zdroje jsou součástí tohoto repozitáře.
+
+## MetalFX Temporal a optimalizace V3
+
+Klient nyní nabízí MetalFX Temporal, zachovává uloženou volbu MSAA pro ostatní metody a při Temporal automaticky používá efektivní MSAA vypnuté. Mac spouštěč dovoluje pouze kompilátorové dočasné adresáře MPSGraph a ANE `NSIRD_CityStrike_*` v systémovém temp adresáři účtu. Vzdálené operátory mimo kameru aktualizuje vizuální řešení kostry periodicky. Herní fyzika, AI, aktuální lokální pohled, síťové zprávy a vynucené pózy při výstřelu jsou zachované. Funkčnost Temporal byla ověřena na Macu v zápase Polička 20v20. Stabilních 60 FPS v tomto profilu dosud naměřeno nebylo.

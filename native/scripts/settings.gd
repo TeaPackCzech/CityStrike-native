@@ -31,6 +31,7 @@ const NATIVE := Viewport.SCALING_3D_MODE_BILINEAR
 const FSR := Viewport.SCALING_3D_MODE_FSR
 const FSR2 := Viewport.SCALING_3D_MODE_FSR2
 const METAL := Viewport.SCALING_3D_MODE_METALFX_SPATIAL
+const METAL_TEMPORAL := Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 const PROFILE_NAMES := ["Nativní · 100 %", "Kvalita · 77 %", "Vyvážený · 67 %", "Výkon · 50 %"]
 const SCALES := [1.0, .77, .67, .5]
 const PROFILE_KEYS := ["render_scale","upscaler","msaa","fxaa","shadows","ssao","glow","reflections"]
@@ -39,7 +40,20 @@ static func supported(method:int) -> bool:
     if method == NATIVE: return true
     var device := RenderingServer.get_rendering_device()
     if not device or RenderingServer.get_current_rendering_method() != "forward_plus": return false
+    if method == METAL_TEMPORAL: return device.has_feature(RenderingDevice.SUPPORTS_METALFX_TEMPORAL)
     return method in [FSR,FSR2] or (method == METAL and device.has_feature(RenderingDevice.SUPPORTS_METALFX_SPATIAL))
+
+static func supports_scale(method:int,scale:float) -> bool:
+    if not supported(method):return false
+    if method!=METAL_TEMPORAL:return true
+    var device:=RenderingServer.get_rendering_device()
+    var minimum:=device.limit_get(RenderingDevice.LIMIT_METALFX_TEMPORAL_SCALER_MIN_SCALE)/1000000.0
+    var maximum:=device.limit_get(RenderingDevice.LIMIT_METALFX_TEMPORAL_SCALER_MAX_SCALE)/1000000.0
+    return scale>=minimum and scale<=maximum
+
+static func effective_msaa(prefs:Dictionary) -> int:
+    # MetalFX Temporal reconstructs and antialiases single-sample color/depth.
+    return Viewport.MSAA_DISABLED if prefs.upscaler==METAL_TEMPORAL else prefs.msaa
 
 static func profile(index:int,method:int) -> Dictionary:
     assert(index>=0 and index<SCALES.size())
@@ -103,7 +117,7 @@ func validated(raw: Dictionary) -> Dictionary:
     out.fps_corner = clampi(out.fps_corner, 0, 3)
     out.msaa = clampi(out.msaa, 0, 2)
     out.render_scale = clampf(out.render_scale,.5,1.0)
-    if out.upscaler not in [NATIVE,FSR,FSR2,METAL] or out.render_scale>=1.0: out.upscaler=NATIVE
+    if out.upscaler not in [NATIVE,FSR,FSR2,METAL,METAL_TEMPORAL] or out.render_scale>=1.0: out.upscaler=NATIVE
     out.brightness = clampf(out.brightness,.7,1.5)
     out.fov = clampf(out.fov,65.0,100.0)
     out.sensitivity = clampf(out.sensitivity,.1,3.0)
@@ -174,7 +188,7 @@ func remember_server(address:String) -> Error:
 func apply(game, draft: Dictionary) -> Error:
     var next:=validated(draft)
     next.server_history=values.server_history.duplicate()
-    if not supported(next.upscaler): return ERR_UNAVAILABLE
+    if not supports_scale(next.upscaler,next.render_scale): return ERR_UNAVAILABLE
     if DisplayServer.get_name()!="headless" and next.monitor>DisplayServer.get_screen_count():return ERR_DOES_NOT_EXIST
     values = next
     apply_bindings()
@@ -207,15 +221,15 @@ func apply_bindings() -> void:
 func apply_video(game) -> void:
     Engine.max_fps = values.fps_limit
     var vp: Viewport = game.get_viewport()
-    if supported(values.upscaler):
-        # Pass through bilinear before returning to 1:1, so a spatial scaler
-        # is never asked to operate on an incompatible input size.
-        if values.upscaler == NATIVE: vp.scaling_3d_mode = NATIVE
+    if supports_scale(values.upscaler,values.render_scale):
+        # Set the size and sample count before activating the next scaler.
+        if vp.scaling_3d_mode!=values.upscaler:vp.scaling_3d_mode=NATIVE
+        vp.msaa_3d = effective_msaa(values)
         vp.scaling_3d_scale = values.render_scale
-        if values.upscaler != NATIVE: vp.scaling_3d_mode = values.upscaler
+        vp.scaling_3d_mode = values.upscaler
     else:
-        push_warning("Uložený upscaler není dostupný. Vyber jiný v nastavení videa.")
-    vp.msaa_3d = values.msaa
+        push_warning("Uložený upscaler nebo měřítko není dostupné. Vyber jinou metodu nebo měřítko v nastavení videa.")
+        vp.msaa_3d=values.msaa
     vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
     if DisplayServer.get_name() == "headless": return
     var screen:=screen_index(values)

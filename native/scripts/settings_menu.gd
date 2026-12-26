@@ -8,6 +8,7 @@ var status: Label
 var waiting_action := ""
 var bindings := {}
 var video_resolution: OptionButton
+var msaa_choice:OptionButton
 var from_pause := false
 class QualityPicker extends HBoxContainer:
     signal item_selected(index:int)
@@ -111,7 +112,7 @@ func apply() -> void:
         status.text="Vybraný monitor není připojený. Vyber dostupný monitor."
         return
     if result==ERR_UNAVAILABLE:
-        status.text="Vybraný upscaler není dostupný. Vyber jinou metodu nebo nativní režim."
+        status.text="Vybraný upscaler nebo měřítko není dostupné. Vyber jinou metodu nebo měřítko."
         return
     draft = game.settings.values.duplicate(true)
     update_profile()
@@ -200,8 +201,8 @@ func prepare_120() -> void:
 func choose_profile(index:int) -> void:
     if index<0 or index>=game.settings.SCALES.size():return
     var method:int=preferred_scaler if draft.upscaler==game.settings.NATIVE else draft.upscaler
-    if index>0 and not game.settings.supported(method):
-        status.text="Vybraná metoda zvětšení není na zařízení dostupná."
+    if index>0 and not game.settings.supports_scale(method,game.settings.SCALES[index]):
+        status.text="Vybraná metoda nebo měřítko není na zařízení dostupné."
         update_profile()
         return
     # A change in the 3D resolution must not reset AA, shadows or other choices.
@@ -215,6 +216,10 @@ func choose_profile(index:int) -> void:
 
 func choose_scaler(method:int) -> void:
     if not game.settings.supported(method):return
+    var target_scale:float=game.settings.SCALES[1] if method!=game.settings.NATIVE and draft.render_scale>=1.0 else draft.render_scale
+    if not game.settings.supports_scale(method,target_scale):
+        status.text="Tuto metodu nelze použít s vybraným měřítkem 3D. Zvol dostupné měřítko."
+        return
     if method!=game.settings.NATIVE:
         preferred_scaler=method
     draft.upscaler=method
@@ -226,7 +231,6 @@ func choose_scaler(method:int) -> void:
 
 func update_profile() -> void:
     var method:int=preferred_scaler if draft.upscaler==game.settings.NATIVE else draft.upscaler
-    var supported:bool=game.settings.supported(method)
     var preset:=-1
     for i in game.settings.SCALES.size():
         if is_equal_approx(draft.render_scale,game.settings.SCALES[i]) and (i==0 or draft.upscaler!=game.settings.NATIVE):
@@ -234,9 +238,9 @@ func update_profile() -> void:
             break
     for i in profile_choice.get_child_count():
         var b:Button=profile_choice.get_child(i)
-        b.disabled=i>0 and not supported
+        b.disabled=i>0 and not game.settings.supports_scale(method,game.settings.SCALES[i])
         hud.skin.paint(b,i==preset)
-    var method_name:String={game.settings.METAL:"Apple MetalFX Spatial",game.settings.FSR:"AMD FSR 1",game.settings.FSR2:"AMD FSR 2.2"}.get(draft.upscaler,"")
+    var method_name:String={game.settings.METAL:"Apple MetalFX Spatial",game.settings.METAL_TEMPORAL:"Apple MetalFX Temporal",game.settings.FSR:"AMD FSR 1",game.settings.FSR2:"AMD FSR 2.2"}.get(draft.upscaler,"")
     if draft.upscaler==game.settings.NATIVE:
         method_name="Bez upscalingu" if draft.render_scale>=1.0 else "Bilineární"
     quality_context.text=method_name
@@ -258,21 +262,28 @@ func update_profile() -> void:
     var off:PackedStringArray=[]
     for effect in [["shadows","stíny"],["ssao","SSAO"],["glow","záře"],["reflections","zrcadlení vody"]]:
         if not draft[effect[0]]:off.append(effect[1])
-    video_effects.text="MSAA %s    ·    FXAA %s    ·    %s" % [["vypnuto","2×","4×"][draft.msaa],"zapnuto" if draft.fxaa else "vypnuto","Všechny efekty prostředí" if off.is_empty() else "Vypnuto — "+", ".join(off)]
-    if not game.settings.supported(draft.upscaler):video_detail.text="Tento upscaler není na zařízení dostupný."
+    var msaa:int=game.settings.effective_msaa(draft)
+    var temporal:bool=draft.upscaler==game.settings.METAL_TEMPORAL
+    var msaa_text:String="vypnuto (Temporal)" if temporal else ["vypnuto","2×","4×"][msaa]
+    video_effects.text="MSAA %s    ·    FXAA %s    ·    %s" % [msaa_text,"zapnuto" if draft.fxaa else "vypnuto","Všechny efekty prostředí" if off.is_empty() else "Vypnuto — "+", ".join(off)]
+    if is_instance_valid(msaa_choice):
+        msaa_choice.disabled=temporal
+        msaa_choice.select(msaa)
+    if not game.settings.supports_scale(draft.upscaler,draft.render_scale):video_detail.text="Tento upscaler nebo měřítko není na zařízení dostupné."
 
 func build_profiles(video:VBoxContainer) -> void:
     video.add_child(hud.label("Metoda zvětšení 3D",22,hud.TEXT))
-    var methods=hud.row(video,7)
     scaler_buttons.clear()
-    for pair in [[game.settings.NATIVE,"Bez / bilineární"],[game.settings.FSR,"AMD FSR 1"],[game.settings.FSR2,"AMD FSR 2.2"],[game.settings.METAL,"Apple MetalFX"]]:
-        var method:int=pair[0]
-        var b:Button=hud.button(pair[1],choose_scaler.bind(method))
-        b.name="Scaler%d"%method
-        b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-        b.disabled=not game.settings.supported(method)
-        methods.add_child(b)
-        scaler_buttons[method]=b
+    for group in [[[game.settings.NATIVE,"Bez / bilineární"],[game.settings.FSR,"AMD FSR 1"],[game.settings.FSR2,"AMD FSR 2.2"]],[[game.settings.METAL,"MetalFX Spatial"],[game.settings.METAL_TEMPORAL,"MetalFX Temporal"]]]:
+        var methods=hud.row(video,7)
+        for pair in group:
+            var method:int=pair[0]
+            var b:Button=hud.button(pair[1],choose_scaler.bind(method))
+            b.name="Scaler%d"%method
+            b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+            b.disabled=not game.settings.supported(method)
+            methods.add_child(b)
+            scaler_buttons[method]=b
     var heading=hud.row(video)
     var title=hud.label("Kvalita obrazu",22,hud.TEXT)
     title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -303,6 +314,7 @@ func build_profiles(video:VBoxContainer) -> void:
 
 func rebuild() -> void:
     var selected = tabs.current_tab
+    msaa_choice=null
     for child in tabs.get_children(): tabs.remove_child(child);child.queue_free()
     bindings.clear()
     var video=section("Obraz")
@@ -327,7 +339,10 @@ func rebuild() -> void:
     toggle(video,"Vertikální synchronizace (VSync)","vsync")
     choice(video,"Limit FPS","fps_limit",["Bez limitu","30","60","90","120","144","240"],[0,30,60,90,120,144,240])
     slider(video,"Rozlišení 3D vykreslení","render_scale",.5,1.0,.01,func(v):return "%d %%" % roundi(v*100))
-    choice(video,"Vyhlazování hran MSAA","msaa",["Vypnuto","2×","4×"])
+    msaa_choice=choice(video,"Vyhlazování hran MSAA","msaa",["Vypnuto","2×","4×"])
+    msaa_choice.tooltip_text="MetalFX Temporal používá vlastní temporální vyhlazování."
+    msaa_choice.disabled=draft.upscaler==game.settings.METAL_TEMPORAL
+    msaa_choice.select(game.settings.effective_msaa(draft))
     toggle(video,"Vyhlazování FXAA","fxaa")
     toggle(video,"Dynamické stíny","shadows")
     toggle(video,"Kontaktní stíny (SSAO)","ssao")
